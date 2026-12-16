@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, File, UploadFile
 from sqlalchemy.orm import Session
 from starlette import status
 
@@ -63,3 +63,23 @@ def delete_exercise(
 ) -> None:
     exercise_service = ExerciseService(ExerciseRepository(db))
     exercise_service.delete_exercise(id)
+
+
+@router.put("/{id}/image", response_model=ExerciseResponse)
+async def upload_exercise_image(
+    id: int,
+    file: UploadFile = File(..., description="JPG, PNG, WEBP o GIF de hasta 2 MB"),
+    current_user: User = Depends(require_admin),
+    db: Session = Depends(get_db),
+) -> ExerciseResponse:
+    """Sube (o reemplaza) la imagen del ejercicio. Multipart, campo `file`."""
+    return await ExerciseService(ExerciseRepository(db)).set_image(id, file)
+
+
+@router.delete("/{id}/image", response_model=ExerciseResponse)
+def delete_exercise_image(
+    id: int,
+    current_user: User = Depends(require_admin),
+    db: Session = Depends(get_db),
+) -> ExerciseResponse:
+    return ExerciseService(ExerciseRepository(db)).remove_image(id)

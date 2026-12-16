@@ -6,6 +6,9 @@ import os
 os.environ["DATABASE_URL"] = "sqlite://"
 os.environ["SECRET_KEY"] = "clave-secreta-de-prueba-isft-194-testing-2026"
 os.environ["ALGORITHM"] = "HS256"
+# Imágenes subidas en una carpeta temporal, no en media/ del proyecto.
+import tempfile
+os.environ["MEDIA_ROOT"] = tempfile.mkdtemp(prefix="gymapi-media-")
 
 import pytest
 from fastapi.testclient import TestClient

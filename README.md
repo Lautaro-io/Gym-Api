@@ -245,6 +245,10 @@ curl -X POST http://127.0.0.1:8000/signup/trial \
 | `POST` | `/exercises` | `profesor` / `gym_owner` / `admin` | Crea un ejercicio. Devuelve `409` si el nombre ya existe. |
 | `PATCH` | `/exercises/{id}` | `admin` | Actualiza un ejercicio (afecta a todos los gimnasios). |
 | `DELETE` | `/exercises/{id}` | `admin` | Elimina un ejercicio. |
+| `PUT` | `/exercises/{id}/image` | `admin` | Sube o reemplaza la imagen (multipart, campo `file`; JPG/PNG/WEBP/GIF hasta 2 MB, validado por contenido). Se sirve en `/media/...`. |
+| `DELETE` | `/exercises/{id}/image` | `admin` | Quita la imagen (borra el archivo). |
+
+Cada ejercicio tiene `primary_muscles` y `secondary_muscles` (listas de `pecho`, `hombros`, `biceps`, `triceps`, `antebrazos`, `abdominales`, `dorsales`, `espalda_media`, `trapecios`, `lumbares`, `cuello`, `gluteos`, `cuadriceps`, `isquiotibiales`, `gemelos`, `aductores`, `abductores`) para el mapa muscular del front, más `image_url` (URL externa o `/media/...` subida) y `video_url` (link de YouTube; se acepta `watch`, `youtu.be`, `shorts` o `embed` y se guarda normalizado). Los archivos se guardan en `MEDIA_ROOT` (default `media/`, ignorado por git).
 
 Grupos musculares válidos: `pecho`, `espalda`, `pierna`, `hombro`, `biceps`, `triceps`, `abdomen`, `gluteo`, `full_body`.
 
@@ -380,6 +384,15 @@ Para probar el multi-gimnasio hay datos de demo (dos gimnasios, `centro` y `nort
 ```
 
 La migración `a1c4e7b9d2f0` crea el gimnasio `principal` y le asigna los usuarios que ya existían (todos menos los `ADMIN`). Ese gimnasio no tiene `gym_owner`: crearlo con `POST /gyms/1/owner`.
+
+## Imágenes y músculos del catálogo
+
+```powershell
+.\.venv\Scripts\python.exe seed_exercise_muscles.py   # músculos (free-exercise-db, dominio público)
+.\.venv\Scripts\python.exe seed_exercise_images.py    # fotos (free-exercise-db: SOLO para pruebas)
+```
+
+Ambos son idempotentes y no pisan lo cargado a mano. Las fotos de free-exercise-db no son de dominio público: reemplazarlas antes de publicar el sistema.
 
 ## Carga inicial de ejercicios
 
