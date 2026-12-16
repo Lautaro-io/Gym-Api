@@ -1,11 +1,11 @@
 from fastapi import HTTPException
 
 from models import RoutineExercise, User
-from models.user_model import RolEnum
 from repositories.exercise_repository import ExerciseRepository
 from repositories.routine_exercise_repository import RoutineExerciseRepository
 from repositories.routine_repository import RoutineRepository
 from schemas.routine_exercise_schema import RoutineExerciseCreate, RoutineExerciseUpdate
+from services.scope import ensure_owner_or_staff, ensure_same_gym
 
 
 class RoutineExerciseService:
@@ -21,10 +21,16 @@ class RoutineExerciseService:
             raise HTTPException(status_code=404, detail="Routine exercise not found")
         return routine_exercise
 
-    def create_routine_exercise(self, routine_id: int, routine_data: RoutineExerciseCreate) -> RoutineExercise:
+    def _get_routine_for_write(self, routine_id: int, current_user: User):
         routine = self.routine_repository.get_by_id(routine_id)
         if not routine:
             raise HTTPException(status_code=404, detail="Routine not found")
+        ensure_same_gym(current_user, routine.user, detail="Routine not found")
+        return routine
+
+    def create_routine_exercise(self, routine_id: int, routine_data: RoutineExerciseCreate,
+                                current_user: User) -> RoutineExercise:
+        self._get_routine_for_write(routine_id, current_user)
 
         exercise = self.exercise_repository.get_by_id(routine_data.exercise_id)
         if not exercise:
@@ -44,15 +50,15 @@ class RoutineExerciseService:
         routine = self.routine_repository.get_by_id(routine_id)
         if not routine:
             raise HTTPException(status_code=404, detail="Routine not found")
-        if routine.user_id != current_user.id and current_user.rol not in [RolEnum.PROFESOR, RolEnum.ADMIN]:
-            raise HTTPException(status_code=403, detail="No tenés permisos para ver esta rutina")
+        ensure_owner_or_staff(current_user, routine.user, detail="No tenés permisos para ver esta rutina")
         return self.routine_exercise_repository.get_by_routine_id(routine_id)
 
 
 
     def update_routine_exercise(
             self, routine_id: int, routine_exercise_id: int,
-            routine_data: RoutineExerciseUpdate) -> RoutineExercise:
+            routine_data: RoutineExerciseUpdate, current_user: User) -> RoutineExercise:
+        self._get_routine_for_write(routine_id, current_user)
 
         routine_exercise = self.routine_exercise_repository.get_by_id(routine_exercise_id)
         if not routine_exercise or routine_exercise.routine_id != routine_id:
@@ -84,7 +90,8 @@ class RoutineExerciseService:
         return self.routine_exercise_repository.update_routine_exercise(routine_exercise)
 
 
-    def delete_routine_exercise(self, routine_id: int, routine_exercise_id: int) -> None:
+    def delete_routine_exercise(self, routine_id: int, routine_exercise_id: int, current_user: User) -> None:
+        self._get_routine_for_write(routine_id, current_user)
         routine_exercise = self.routine_exercise_repository.get_by_id(routine_exercise_id)
         if not routine_exercise or routine_exercise.routine_id != routine_id:
             raise HTTPException(status_code=404, detail="Routine exercise not found")

@@ -8,7 +8,7 @@ from models.enums import GrupoMuscularEnum
 from repositories.exercise_repository import ExerciseRepository
 from schemas.exercise_schema import ExerciseCreate, ExerciseResponse, ExerciseUpdate
 from security.jwt_service import get_current_user
-from security.permissions import require_profesor
+from security.permissions import require_admin, require_staff
 from services.exercise_service import ExerciseService
 
 router = APIRouter(prefix="/exercises", tags=["Exercises"])
@@ -17,7 +17,7 @@ router = APIRouter(prefix="/exercises", tags=["Exercises"])
 @router.post("", response_model=ExerciseResponse, status_code=status.HTTP_201_CREATED)
 def create_exercise(
     exercise_data: ExerciseCreate,
-    current_user: User = Depends(require_profesor),
+    current_user: User = Depends(require_staff),
     db: Session = Depends(get_db),
 ) -> ExerciseResponse:
     exercise_service = ExerciseService(ExerciseRepository(db))
@@ -48,7 +48,7 @@ def get_exercise(
 def update_exercise(
     id: int,
     exercise_data: ExerciseUpdate,
-    current_user: User = Depends(require_profesor),
+    current_user: User = Depends(require_admin),
     db: Session = Depends(get_db),
 ) -> ExerciseResponse:
     exercise_service = ExerciseService(ExerciseRepository(db))
@@ -58,7 +58,7 @@ def update_exercise(
 @router.delete("/{id}", status_code=status.HTTP_204_NO_CONTENT)
 def delete_exercise(
     id: int,
-    current_user: User = Depends(require_profesor),
+    current_user: User = Depends(require_admin),
     db: Session = Depends(get_db),
 ) -> None:
     exercise_service = ExerciseService(ExerciseRepository(db))

@@ -14,7 +14,7 @@ from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
 import db as db_module
-from models import Exercise, SportProfile, User
+from models import Exercise, Gym, SportProfile, User
 from models.enums import GrupoMuscularEnum, RolEnum, UserStateEnum
 
 # Engine SQLite en memoria compartido para TestClient
@@ -32,9 +32,16 @@ db_module.SessionLocal = TestingSessionLocal
 from main import app
 from security.jwt_service import create_access_token
 
-ADMIN_ID = 1
+# Gimnasio principal (donde ocurre casi todo) y un segundo gimnasio para probar aislamiento.
+GYM_ID = 1
+OTHER_GYM_ID = 2
+
+OWNER_ID = 1           # gym_owner del gimnasio principal (el cliente por defecto de los tests)
 PROFESOR_ID = 2
 CLIENTE_ID = 3
+ADMIN_ID = 4           # admin de la plataforma (sin gimnasio)
+OTHER_OWNER_ID = 5     # gym_owner del otro gimnasio
+OTHER_CLIENTE_ID = 6   # cliente del otro gimnasio
 
 
 def override_get_db():
@@ -61,16 +68,58 @@ def setup_database():
 
     session = TestingSessionLocal()
     try:
-        admin = User(
-            id=ADMIN_ID,
+        gym = Gym(id=GYM_ID, name="Gimnasio principal", slug="principal", active=True)
+        other_gym = Gym(id=OTHER_GYM_ID, name="Otro gimnasio", slug="otro", active=True)
+        session.add_all([gym, other_gym])
+        session.flush()
+
+        owner = User(
+            id=OWNER_ID,
             dni="11111111",
-            name="Admin",
-            lastname="Sistema",
+            name="Duenio",
+            lastname="Gimnasio",
             phone="1100000001",
+            email="owner@gymsass.com",
+            hashed_password="hashed_password",
+            rol=RolEnum.GYM_OWNER,
+            state=UserStateEnum.ACTIVO,
+            gym_id=GYM_ID,
+        )
+        platform_admin = User(
+            id=ADMIN_ID,
+            dni="44444440",
+            name="Admin",
+            lastname="Plataforma",
+            phone="1100000040",
             email="admin@gymsass.com",
             hashed_password="hashed_password",
             rol=RolEnum.ADMIN,
+            state=UserStateEnum.ACTIVO,
+            gym_id=None,
+        )
+        other_owner = User(
+            id=OTHER_OWNER_ID,
+            dni="55555550",
+            name="Otro",
+            lastname="Duenio",
+            phone="1100000050",
+            email="otro.owner@gymsass.com",
+            hashed_password="hashed_password",
+            rol=RolEnum.GYM_OWNER,
+            state=UserStateEnum.ACTIVO,
+            gym_id=OTHER_GYM_ID,
+        )
+        other_cliente = User(
+            id=OTHER_CLIENTE_ID,
+            dni="66666660",
+            name="Ana",
+            lastname="Lopez",
+            phone="1100000060",
+            email="otro.cliente@gymsass.com",
+            hashed_password="hashed_password",
+            rol=RolEnum.CLIENTE,
             state=UserStateEnum.HABILITADO_ENTRENAR,
+            gym_id=OTHER_GYM_ID,
         )
         profesor = User(
             id=PROFESOR_ID,
@@ -82,6 +131,7 @@ def setup_database():
             hashed_password="hashed_password",
             rol=RolEnum.PROFESOR,
             state=UserStateEnum.ACTIVO,
+            gym_id=GYM_ID,
         )
         cliente = User(
             id=CLIENTE_ID,
@@ -93,6 +143,7 @@ def setup_database():
             hashed_password="hashed_password",
             rol=RolEnum.CLIENTE,
             state=UserStateEnum.HABILITADO_ENTRENAR,
+            gym_id=GYM_ID,
         )
         ejercicio_inicial = Exercise(
             id=1,
@@ -102,7 +153,7 @@ def setup_database():
         )
         perfil_inicial = SportProfile(
             id=1,
-            user_id=ADMIN_ID,
+            user_id=OWNER_ID,
             goal="Hipertrofia muscular",
             level="Intermedio",
             days_per_week=4,
@@ -133,9 +184,20 @@ def setup_database():
             injuries="Ninguna",
             trainer_tracking=False,
         )
+        perfil_otro_cliente = SportProfile(
+            id=4,
+            user_id=OTHER_CLIENTE_ID,
+            goal="Resistencia",
+            level="Principiante",
+            days_per_week=2,
+            session_duration=40,
+            age=30,
+            injuries=None,
+            trainer_tracking=False,
+        )
         session.add_all([
-            admin, profesor, cliente, ejercicio_inicial,
-            perfil_inicial, perfil_profesor, perfil_cliente,
+            owner, profesor, cliente, platform_admin, other_owner, other_cliente,
+            ejercicio_inicial, perfil_inicial, perfil_profesor, perfil_cliente, perfil_otro_cliente,
         ])
         session.commit()
         yield
@@ -145,18 +207,34 @@ def setup_database():
 
 @pytest.fixture
 def client():
-    """TestClient con token de ADMIN por defecto.
+    """TestClient con token del GYM_OWNER del gimnasio principal por defecto.
 
     Para probar otro rol o la falta de token, pasar headers explicitos:
     client.get("/users", headers=auth_cliente) / headers={"Authorization": "Bearer malo"}
     """
-    with TestClient(app, headers=_auth_headers(ADMIN_ID)) as test_client:
+    with TestClient(app, headers=_auth_headers(OWNER_ID)) as test_client:
         yield test_client
 
 
 @pytest.fixture
+def auth_owner():
+    return _auth_headers(OWNER_ID)
+
+
+@pytest.fixture
 def auth_admin():
+    """Admin de la plataforma (sin gimnasio)."""
     return _auth_headers(ADMIN_ID)
+
+
+@pytest.fixture
+def auth_other_owner():
+    return _auth_headers(OTHER_OWNER_ID)
+
+
+@pytest.fixture
+def auth_other_cliente():
+    return _auth_headers(OTHER_CLIENTE_ID)
 
 
 @pytest.fixture

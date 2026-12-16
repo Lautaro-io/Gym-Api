@@ -1,7 +1,7 @@
 def test_create_sport_profile(client):
     # 1. Preparamos los datos válidos que vamos a enviar
     payload = {
-        "user_id": 1,
+        "user_id": 3,
         "goal": "Definición muscular",
         "level": "Avanzado",
         "days_per_week": 5,
@@ -17,7 +17,7 @@ def test_create_sport_profile(client):
     # 3. Usamos 'assert' para comprobar que el programa hizo lo esperado
     assert response.status_code == 201
     assert response.json()["goal"] == "Definición muscular"
-    assert response.json()["user_id"] == 1
+    assert response.json()["user_id"] == 3
 
 
 def test_get_sport_profile(client):

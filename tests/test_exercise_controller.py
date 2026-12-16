@@ -65,23 +65,34 @@ def test_get_exercise_not_found(client):
     assert response.json()["detail"] == "Exercise not found"
 
 
-def test_update_exercise(client):
+def test_update_exercise(client, auth_admin):
     # 1. Preparamos los campos que queremos actualizar del ejercicio (ej: id 1)
     payload = {
         "description": "Press plano con mancuernas",
     }
 
     # 2. Hacemos la petición PATCH al endpoint
-    response = client.patch("/exercises/1", json=payload)
+    response = client.patch("/exercises/1", json=payload, headers=auth_admin)
 
-    # 3. Comprobamos que se actualizó correctamente
+    # 3. Comprobamos que se actualizó correctamente (catálogo global: solo admin de plataforma)
     assert response.status_code == 200
     assert response.json()["description"] == "Press plano con mancuernas"
 
 
-def test_delete_exercise(client):
+def test_delete_exercise(client, auth_admin):
     # 1. Hacemos la petición DELETE a un ejercicio existente (ej: id 1)
-    response = client.delete("/exercises/1")
+    response = client.delete("/exercises/1", headers=auth_admin)
 
     # 2. Comprobamos que devuelve 204 No Content
     assert response.status_code == 204
+
+
+def test_update_exercise_gym_owner_forbidden(client):
+    # El catálogo es global: un gimnasio no puede editar ejercicios que usan los demás
+    response = client.patch("/exercises/1", json={"description": "x"})
+    assert response.status_code == 403
+
+
+def test_create_exercise_gym_owner(client):
+    response = client.post("/exercises", json={"name": "Remo con barra", "muscular_group": "espalda"})
+    assert response.status_code == 201

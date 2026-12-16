@@ -2,82 +2,90 @@ from fastapi import HTTPException
 from starlette import status
 
 from models import User
+from models.enums import RolEnum, UserStateEnum
+from repositories.gym_repository import GymRepository
 from repositories.user_repository import UserRepository
-from schemas.user_schema import UserCreate
-from security.jwt_service import create_access_token
+from schemas.user_schema import UserCreate, UserRegister
+from security.jwt_service import (
+    REFRESH_TOKEN_TYPE,
+    create_token_pair,
+    decode_token,
+    ensure_can_access,
+)
 from services.password_service import hash_password, verify_password
+
+
+def ensure_unique_user_data(user_repository: UserRepository, data: UserCreate) -> None:
+    """409 si el email, DNI o teléfono ya están usados (únicos en todo el sistema)."""
+    if user_repository.get_by_email(data.email):
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Ya existe un usuario con ese email")
+    if user_repository.get_by_dni(data.dni):
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Ya existe un usuario con ese DNI")
+    if user_repository.get_by_phone(data.phone):
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Ya existe un usuario con ese teléfono")
+
+
+def build_user(data: UserCreate, rol: RolEnum, state: UserStateEnum, gym_id: int | None) -> User:
+    return User(
+        dni=data.dni,
+        name=data.name,
+        lastname=data.lastname,
+        phone=data.phone,
+        email=data.email,
+        hashed_password=hash_password(data.password),
+        rol=rol,
+        state=state,
+        gym_id=gym_id,
+    )
 
 
 class AuthService:
 
-    def __init__(self, user_repository : UserRepository):
+    def __init__(self, user_repository: UserRepository, gym_repository: GymRepository | None = None):
         self.user_repository = user_repository
+        self.gym_repository = gym_repository
 
-    def register(self, data : UserCreate) -> User:
-        if self.user_repository.get_by_email(data.email):
-            raise HTTPException(
-                status_code=status.HTTP_409_CONFLICT,
-                detail="Ya existe un usuario con ese email"
-            )
+    def register(self, data: UserRegister) -> User:
+        """Auto-registro público: siempre cliente pendiente, dentro del gimnasio del slug."""
+        gym = self.gym_repository.get_by_slug(data.gym_slug)
+        if not gym:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Gimnasio no encontrado")
+        if not gym.active:
+            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="El gimnasio está suspendido")
 
-        if self.user_repository.get_by_dni(data.dni):
-            raise HTTPException(
-                status_code=status.HTTP_409_CONFLICT,
-                detail="Ya existe un usuario con ese DNI"
-            )
-        if self.user_repository.get_by_phone(data.phone):
-            raise HTTPException(
-                status_code=status.HTTP_409_CONFLICT,
-                detail="Ya existe un usuario con ese teléfono"
-            )
-
-        user = User(
-            dni=data.dni,
-            name=data.name,
-            lastname=data.lastname,
-            phone=data.phone,
-            email=data.email,
-            hashed_password=hash_password(data.password)
-        )
-
+        ensure_unique_user_data(self.user_repository, data)
+        user = build_user(data, RolEnum.CLIENTE, UserStateEnum.PENDIENTE_HABILITACION, gym.id)
         return self.user_repository.create(user)
-
 
     def update_password(self, user_id: int, old_password: str, new_password: str) -> User:
         user = self.user_repository.get_by_id(user_id)
         if not user:
-            raise HTTPException(
-                status_code=status.HTTP_404_NOT_FOUND,
-                detail="Usuario no encontrado"
-            )
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Usuario no encontrado")
         if not verify_password(old_password, user.hashed_password):
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail="Contraseña incorrecta"
-            )
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Contraseña incorrecta")
 
-        hashed_new_password = hash_password(new_password)
-        user.hashed_password = hashed_new_password
+        user.hashed_password = hash_password(new_password)
         self.user_repository.update(user)
         return user
 
-
-    def login(self, email: str, password: str) -> dict[str, str]:
+    def login(self, email: str, password: str) -> dict:
         user = self.user_repository.get_by_email(email)
-        if not user:
-            raise HTTPException(
-                status_code=status.HTTP_404_NOT_FOUND,
-                detail="Usuario no encontrado"
-            )
-        if not verify_password(password, user.hashed_password):
+        # Mismo 401 para email inexistente y contraseña mala: no revela qué emails existen.
+        if not user or not verify_password(password, user.hashed_password):
             raise HTTPException(
                 status_code=status.HTTP_401_UNAUTHORIZED,
-                detail="Contraseña incorrecta"
+                detail="Email o contraseña incorrectos",
+                headers={"WWW-Authenticate": "Bearer"},
             )
+        ensure_can_access(user)
+        return create_token_pair(user.id)
 
-        token = create_access_token(data={"sub": str(user.id)})
-        return {
-            "access_token": token,
-            "token_type": "bearer"
-        }
-
+    def refresh(self, refresh_token: str) -> dict:
+        """Canjea un refresh token válido por un par nuevo (access + refresh)."""
+        user_id = decode_token(refresh_token, REFRESH_TOKEN_TYPE)
+        user = self.user_repository.get_by_id(user_id)
+        if not user:
+            raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Usuario no encontrado",
+                                headers={"WWW-Authenticate": "Bearer"})
+        ensure_can_access(user)
+        return create_token_pair(user.id)

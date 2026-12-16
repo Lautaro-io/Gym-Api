@@ -25,7 +25,7 @@ def create_routine_exercise(id: int, data: RoutineExerciseCreate, current_user: 
     routine_exercise_service = RoutineExerciseService(
         RoutineExerciseRepository(db), RoutineRepository(db), ExerciseRepository(db)
     )
-    return routine_exercise_service.create_routine_exercise(id, data)
+    return routine_exercise_service.create_routine_exercise(id, data, current_user)
 
 
 @router.get("/{id}/exercises", response_model=list[RoutineExerciseResponse])
@@ -44,7 +44,7 @@ def update_routine_exercise(id: int, re_id: int, data: RoutineExerciseUpdate,
     routine_exercise_service = RoutineExerciseService(
         RoutineExerciseRepository(db), RoutineRepository(db), ExerciseRepository(db)
     )
-    return routine_exercise_service.update_routine_exercise(id, re_id, data)
+    return routine_exercise_service.update_routine_exercise(id, re_id, data, current_user)
 
 
 @router.delete("/{id}/exercises/{re_id}", status_code=status.HTTP_204_NO_CONTENT)
@@ -53,4 +53,4 @@ def delete_routine_exercise(id: int, re_id: int, current_user: User = Depends(re
     routine_exercise_service = RoutineExerciseService(
         RoutineExerciseRepository(db), RoutineRepository(db), ExerciseRepository(db)
     )
-    routine_exercise_service.delete_routine_exercise(id, re_id)
+    routine_exercise_service.delete_routine_exercise(id, re_id, current_user)

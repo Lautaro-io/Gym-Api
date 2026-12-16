@@ -21,8 +21,11 @@ class UserRepository:
         return self.db.query(User).filter(User.phone == phone).first()
 
 
-    def get_all(self) -> list[User]:
-        return self.db.query(User).all()
+    def get_all(self, gym_id: int | None = None) -> list[User]:
+        query = self.db.query(User)
+        if gym_id is not None:
+            query = query.filter(User.gym_id == gym_id)
+        return query.all()
 
     def update(self, user: User) -> User:
         self.db.commit()

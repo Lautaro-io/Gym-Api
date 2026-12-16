@@ -1,4 +1,4 @@
-"""Crea el primer administrador de forma idempotente.
+"""Crea el administrador de la plataforma (rol ADMIN, sin gimnasio) de forma idempotente.
 
 Uso (desde la raíz del proyecto):
 
@@ -47,7 +47,8 @@ def main() -> None:
             email=ADMIN_EMAIL,
             hashed_password=hash_password(ADMIN_PASSWORD),
             rol=RolEnum.ADMIN,
-            state=UserStateEnum.HABILITADO_ENTRENAR,
+            state=UserStateEnum.ACTIVO,
+            gym_id=None,
         )
         repository.create(admin)
         print(f"Admin creado: {ADMIN_EMAIL}")

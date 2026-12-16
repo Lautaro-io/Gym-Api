@@ -2,7 +2,8 @@ import enum
 
 
 class RolEnum(str, enum.Enum):
-    ADMIN = "admin"
+    ADMIN = "admin"            # administrador de la plataforma (sin gimnasio)
+    GYM_OWNER = "gym_owner"    # cuenta que administra un gimnasio
     PROFESOR = "profesor"
     CLIENTE = "cliente"
 

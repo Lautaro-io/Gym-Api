@@ -1,13 +1,14 @@
 # GymApi
 
-API REST para la gestión de un gimnasio: socios, roles, perfiles deportivos, ejercicios, rutinas y pagos.
+API REST multi-gimnasio: una plataforma que aloja varios gimnasios, cada uno con sus socios, roles, perfiles deportivos, ejercicios, rutinas y pagos.
 
 Backend construido con **FastAPI + SQLAlchemy 2** sobre **SQL Server**, con autenticación **JWT** y autorización por roles.
 
 ## Características
 
-- Registro y login de usuarios con JWT (OAuth2 password flow).
-- Gestión de socios con roles `admin`, `profesor` y `cliente`.
+- Varios gimnasios en la misma plataforma, con datos aislados entre sí.
+- Registro y login con JWT (OAuth2 password flow): access token corto + refresh token.
+- Roles `admin` (plataforma), `gym_owner` (cada gimnasio), `profesor` y `cliente`.
 - Asignación de roles y habilitación para entrenar.
 - Baja lógica de usuarios (conserva pagos, rutinas e historial).
 - Perfiles deportivos por socio (objetivo, nivel, días por semana, lesiones, etc.).
@@ -15,7 +16,7 @@ Backend construido con **FastAPI + SQLAlchemy 2** sobre **SQL Server**, con aute
 - Rutinas asignadas a socios, con ejercicios, series, repeticiones, descansos y orden.
 - Registro de pagos e historial por socio.
 - Consulta del estado de la membresía (vigente o vencida) y días restantes.
-- Scripts de carga inicial: primer administrador y catálogo de ejercicios.
+- Scripts de carga inicial: admin de plataforma, gimnasios de demo y catálogo de ejercicios.
 
 ## Tecnologías
 
@@ -80,6 +81,7 @@ DATABASE_URL="mssql+pyodbc://@localhost\SQLEXPRESS/gym_api?driver=ODBC+Driver+18
 SECRET_KEY="cambia-esta-clave-por-una-segura"
 ALGORITHM="HS256"
 ACCESS_TOKEN_EXPIRE_MINUTES=30
+REFRESH_TOKEN_EXPIRE_DAYS=7
 ```
 
 - `DATABASE_URL`: cadena de conexión de SQLAlchemy a SQL Server.
@@ -134,21 +136,37 @@ La API queda disponible en:
 - Documentación interactiva (Swagger): http://127.0.0.1:8000/docs
 - Esquema OpenAPI: http://127.0.0.1:8000/openapi.json
 
-## Roles y permisos
+## Roles y permisos (multi-gimnasio)
 
-| Rol | Alcance |
-|---|---|
-| `admin` | Acceso total: usuarios, roles, habilitaciones, perfiles deportivos, pagos, ejercicios y rutinas. |
-| `profesor` | Puede leer el listado de socios y gestionar ejercicios, rutinas y sus ejercicios. No puede editar usuarios, roles ni pagos. Los `admin` también pasan estos permisos. |
-| `cliente` | Acceso a sus propios datos: `GET/PATCH /users/me`, `GET /sport-profiles/me`, `GET /routines/me`, `GET /payment/me`, `GET /payment/me/status`. Puede leer ejercicios y los ejercicios de cualquier rutina. |
+La plataforma aloja **varios gimnasios**. Cada usuario pertenece a un gimnasio (`gym_id`), salvo el admin de la plataforma.
 
-### Detalle por operación
+| Rol | Quién | Alcance |
+|---|---|---|
+| `admin` | Administrador de la plataforma (sin gimnasio) | Crea, edita y suspende gimnasios; crea y administra las cuentas `gym_owner`. Puede **leer** todo (usuarios, pagos, rutinas, perfiles) y filtrar por `?gym_id=`, pero no opera dentro de un gimnasio (no cobra, no arma rutinas). Edita y borra ejercicios del catálogo global. |
+| `gym_owner` | Cuenta de cada gimnasio | Todo dentro de **su** gimnasio: alta de profesores y socios, habilitaciones, roles (`profesor`/`cliente`), perfiles deportivos, pagos y rutinas. |
+| `profesor` | Entrenador de un gimnasio | Lee socios y perfiles de su gimnasio; gestiona rutinas y sus ejercicios. |
+| `cliente` | Socio | Solo lo propio: `/users/me`, `/sport-profiles/me`, `/routines/me`, `/payment/me`, `/payment/me/status`. |
 
-- **Usuarios**: lectura (`GET`) para `admin` y `profesor`; escritura, habilitación, cambio de rol y baja solo `admin`.
-- **Perfiles deportivos**: escritura y listados solo `admin`; el cliente lee los suyos en `/sport-profiles/me`.
-- **Ejercicios**: lectura para cualquier usuario autenticado; alta/edición/baja para `profesor` y `admin`.
-- **Rutinas**: alta/edición/baja para `profesor` y `admin`; el cliente consulta las suyas.
-- **Pagos**: alta y consultas generales solo `admin`; el cliente consulta su historial en `/payment/me` y su estado en `/payment/me/status`. El estado de cualquier socio lo consulta el `admin`.
+Reglas transversales:
+
+- Un recurso de **otro gimnasio** responde `404` (no `403`), para no revelar que existe.
+- El `gym_id` siempre sale del usuario logueado, nunca del body.
+- Usuario dado de baja (`inactivo`) o gimnasio suspendido → `403` en cualquier request, aunque el token siga vigente.
+- Email, DNI y teléfono son únicos en todo el sistema: una persona pertenece a un solo gimnasio.
+- El catálogo de ejercicios es **global**: cualquier personal puede agregar; editar/borrar solo `admin`.
+
+## Autenticación (JWT)
+
+- `POST /auth/login` (form OAuth2) devuelve un **par de tokens**:
+
+```json
+{"access_token": "...", "refresh_token": "...", "token_type": "bearer", "expires_in": 1800}
+```
+
+- `access_token`: se manda en cada request (`Authorization: Bearer ...`). Dura `ACCESS_TOKEN_EXPIRE_MINUTES` (30 por defecto).
+- `refresh_token`: dura `REFRESH_TOKEN_EXPIRE_DAYS` (7 por defecto). Solo sirve para `POST /auth/refresh`, que devuelve un par nuevo. No se acepta como access (ni al revés).
+- Flujo del front: si una request da `401`, llamar a `/auth/refresh` con el refresh guardado, reintentar con el access nuevo y, si el refresh también da `401`, mandar al login. Así la sesión dura días sin que el access viva más de 30 minutos.
+- Login con email inexistente o contraseña mala: mismo `401` (`Email o contraseña incorrectos`).
 
 ## Endpoints
 
@@ -156,43 +174,59 @@ La API queda disponible en:
 
 | Método | Ruta | Acceso | Descripción |
 |---|---|---|---|
-| `POST` | `/auth/register` | Público | Registro de socio. Crea el usuario con rol `cliente` y estado `pendiente_habilitacion`. |
-| `POST` | `/auth/login` | Público | Login con form data OAuth2 (`username=<email>`, `password=<clave>`). Devuelve `access_token`. |
+| `POST` | `/auth/register` | Público | Registro de socio en un gimnasio (`gym_slug`). Crea `cliente` en `pendiente_habilitacion`. |
+| `POST` | `/auth/login` | Público | Form OAuth2 (`username=<email>`, `password=<clave>`). Devuelve access + refresh. |
+| `POST` | `/auth/refresh` | Público (refresh token) | Body `{"refresh_token": "..."}`. Devuelve un par nuevo. |
 | `PATCH` | `/auth/password` | Autenticado | Cambia la contraseña propia (`old_password` y `new_password`). |
+
+### Gimnasios
+
+| Método | Ruta | Acceso | Descripción |
+|---|---|---|---|
+| `GET` | `/gyms/public/{slug}` | Público | Nombre del gimnasio, para la pantalla de registro. `404` si no existe o está suspendido. |
+| `GET` | `/gyms/me` | `gym_owner` | Datos de su gimnasio. |
+| `PATCH` | `/gyms/me` | `gym_owner` | Edita nombre, dirección y teléfono (no el slug ni el estado). |
+| `POST` | `/gyms` | `admin` | Crea un gimnasio (`name`, `slug`, `address`, `phone`). Slug repetido → `409`. |
+| `GET` | `/gyms` | `admin` | Lista los gimnasios. |
+| `GET` | `/gyms/{id}` | `admin` | Detalle. |
+| `PATCH` | `/gyms/{id}` | `admin` | Edita; `{"active": true/false}` reactiva o suspende. |
+| `DELETE` | `/gyms/{id}` | `admin` | Baja lógica (suspende el gimnasio y bloquea a sus usuarios). |
+| `POST` | `/gyms/{id}/owner` | `admin` | Crea la cuenta `gym_owner` del gimnasio. |
 
 ### Usuarios
 
 | Método | Ruta | Acceso | Descripción |
 |---|---|---|---|
-| `GET` | `/users/me` | Autenticado | Datos del usuario logueado. |
+| `GET` | `/users/me` | Autenticado | Datos del usuario logueado (incluye `gym_id`). |
 | `PATCH` | `/users/me` | Autenticado | Edita los propios datos (`email`, `name`, `lastname`, `dni`, `phone`). |
-| `GET` | `/users` | `profesor` / `admin` | Lista todos los socios. |
-| `GET` | `/users/{id}` | `profesor` / `admin` | Detalle de un socio. |
-| `PATCH` | `/users/{id}` | `admin` | Edita un socio. |
-| `PATCH` | `/users/{id}/habilitar` | `admin` | Habilita al socio para entrenar. |
-| `PATCH` | `/users/{id}/rol` | `admin` | Asigna rol (`admin`, `profesor` o `cliente`). No permite cambiar el propio rol. |
-| `DELETE` | `/users/{id}` | `admin` | Baja lógica: el usuario pasa a `inactivo` y conserva su historial. |
+| `POST` | `/users` | `gym_owner` | Alta de `profesor` (habilitado) o `cliente` (pendiente) en su gimnasio. |
+| `GET` | `/users` | `profesor` / `gym_owner` / `admin` | Usuarios del gimnasio propio. El admin ve todos o `?gym_id=`. |
+| `GET` | `/users/{id}` | `profesor` / `gym_owner` / `admin` | Detalle (otro gimnasio → `404`). |
+| `PATCH` | `/users/{id}` | `gym_owner` / `admin` | `gym_owner`: profesores y clientes de su gimnasio. `admin`: cuentas `gym_owner`. |
+| `PATCH` | `/users/{id}/habilitar` | `gym_owner` / `admin` | Habilita (o reactiva) al usuario. |
+| `PATCH` | `/users/{id}/rol` | `gym_owner` | Solo `profesor` ↔ `cliente`. No permite cambiar el propio rol. |
+| `DELETE` | `/users/{id}` | `gym_owner` / `admin` | Baja lógica (`inactivo`); conserva su historial. |
 
 ### Perfiles deportivos
 
 | Método | Ruta | Acceso | Descripción |
 |---|---|---|---|
 | `GET` | `/sport-profiles/me` | Autenticado | Perfiles del usuario logueado. |
-| `GET` | `/sport-profiles` | `admin` | Lista todos los perfiles. |
-| `GET` | `/sport-profiles/{id}` | `admin` | Detalle de un perfil. |
-| `POST` | `/sport-profiles` | `admin` | Crea un perfil para un socio. |
-| `PATCH` | `/sport-profiles/{id}` | `admin` | Actualiza un perfil. |
-| `DELETE` | `/sport-profiles/{id}` | `admin` | Elimina un perfil. |
+| `GET` | `/sport-profiles` | `profesor` / `gym_owner` / `admin` | Perfiles del gimnasio (admin: todos o `?gym_id=`). |
+| `GET` | `/sport-profiles/{id}` | `profesor` / `gym_owner` / `admin` | Detalle. |
+| `POST` | `/sport-profiles` | `gym_owner` | Crea un perfil para un socio habilitado de su gimnasio. |
+| `PATCH` | `/sport-profiles/{id}` | `gym_owner` | Actualiza un perfil. |
+| `DELETE` | `/sport-profiles/{id}` | `gym_owner` | Elimina un perfil. |
 
-### Ejercicios
+### Ejercicios (catálogo global)
 
 | Método | Ruta | Acceso | Descripción |
 |---|---|---|---|
 | `GET` | `/exercises` | Autenticado | Lista ejercicios. Filtro opcional `?muscular_group=pecho`. |
 | `GET` | `/exercises/{id}` | Autenticado | Detalle de un ejercicio. |
-| `POST` | `/exercises` | `profesor` / `admin` | Crea un ejercicio. Devuelve `409` si el nombre ya existe. |
-| `PATCH` | `/exercises/{id}` | `profesor` / `admin` | Actualiza un ejercicio. |
-| `DELETE` | `/exercises/{id}` | `profesor` / `admin` | Elimina un ejercicio. |
+| `POST` | `/exercises` | `profesor` / `gym_owner` / `admin` | Crea un ejercicio. Devuelve `409` si el nombre ya existe. |
+| `PATCH` | `/exercises/{id}` | `admin` | Actualiza un ejercicio (afecta a todos los gimnasios). |
+| `DELETE` | `/exercises/{id}` | `admin` | Elimina un ejercicio. |
 
 Grupos musculares válidos: `pecho`, `espalda`, `pierna`, `hombro`, `biceps`, `triceps`, `abdomen`, `gluteo`, `full_body`.
 
@@ -201,20 +235,20 @@ Grupos musculares válidos: `pecho`, `espalda`, `pierna`, `hombro`, `biceps`, `t
 | Método | Ruta | Acceso | Descripción |
 |---|---|---|---|
 | `GET` | `/routines/me` | Autenticado | Rutinas del usuario logueado (con sus ejercicios). |
-| `GET` | `/routines` | `profesor` / `admin` | Lista todas las rutinas. |
-| `GET` | `/routines/{id}` | Autenticado | Detalle de una rutina con sus ejercicios. |
-| `POST` | `/routines` | `profesor` / `admin` | Crea una rutina para un socio. |
-| `PATCH` | `/routines/{id}` | `profesor` / `admin` | Actualiza fecha o estado de la rutina. |
-| `DELETE` | `/routines/{id}` | `profesor` / `admin` | Elimina una rutina y sus ejercicios. |
+| `GET` | `/routines` | `profesor` / `gym_owner` / `admin` | Rutinas del gimnasio (admin: todas o `?gym_id=`). |
+| `GET` | `/routines/{id}` | Dueño o personal del gimnasio | Detalle de una rutina con sus ejercicios. |
+| `POST` | `/routines` | `profesor` / `gym_owner` | Crea una rutina para un socio de su gimnasio. |
+| `PATCH` | `/routines/{id}` | `profesor` / `gym_owner` | Actualiza fecha o estado de la rutina. |
+| `DELETE` | `/routines/{id}` | `profesor` / `gym_owner` | Elimina una rutina y sus ejercicios. |
 
 #### Ejercicios de una rutina
 
 | Método | Ruta | Acceso | Descripción |
 |---|---|---|---|
-| `GET` | `/routines/{routine_id}/exercises` | Autenticado | Lista los ejercicios de la rutina. |
-| `POST` | `/routines/{routine_id}/exercises` | `profesor` / `admin` | Agrega un ejercicio a la rutina. |
-| `PATCH` | `/routines/{routine_id}/exercises/{id}` | `profesor` / `admin` | Actualiza series, repeticiones, descanso, día u orden. |
-| `DELETE` | `/routines/{routine_id}/exercises/{id}` | `profesor` / `admin` | Quita un ejercicio de la rutina. |
+| `GET` | `/routines/{routine_id}/exercises` | Dueño o personal del gimnasio | Lista los ejercicios de la rutina. |
+| `POST` | `/routines/{routine_id}/exercises` | `profesor` / `gym_owner` | Agrega un ejercicio a la rutina. |
+| `PATCH` | `/routines/{routine_id}/exercises/{id}` | `profesor` / `gym_owner` | Actualiza series, repeticiones, descanso, día u orden. |
+| `DELETE` | `/routines/{routine_id}/exercises/{id}` | `profesor` / `gym_owner` | Quita un ejercicio de la rutina. |
 
 Campos de un ejercicio de rutina:
 
@@ -229,10 +263,10 @@ Campos de un ejercicio de rutina:
 }
 ```
 
-- `day`: día de la semana.
+- `day`: día de la semana (`lunes` … `domingo`, minúscula y sin acento).
 - `sets`: cantidad de series.
 - `repetitions`: repeticiones (texto, admite rangos como `"8-12"`).
-- `position`: orden dentro de la rutina.
+- `position`: orden dentro del día.
 - `rest`: descanso en segundos.
 
 ### Pagos
@@ -241,10 +275,11 @@ Campos de un ejercicio de rutina:
 |---|---|---|---|
 | `GET` | `/payment/me` | Autenticado | Historial de pagos del usuario logueado. |
 | `GET` | `/payment/me/status` | Autenticado | Estado de la membresía propia (`vigente`, `expiration_date`, `dias_restantes`). |
-| `GET` | `/payment/{id}/status` | `admin` | Estado de la membresía de un socio. |
-| `GET` | `/payment` | `admin` | Lista todos los pagos. |
-| `GET` | `/payment/{id}` | `admin` | Detalle de un pago. |
-| `POST` | `/payment` | `admin` | Registra un pago para un socio. |
+| `GET` | `/payment/{user_id}/status` | `gym_owner` / `admin` | Estado de la membresía de un socio. |
+| `GET` | `/payment` | `gym_owner` / `admin` | Pagos del gimnasio (admin: todos o `?gym_id=`). |
+| `GET` | `/payment/{id}` | `gym_owner` / `admin` | Detalle de un pago. |
+| `POST` | `/payment` | `gym_owner` | Registra un pago para un socio de su gimnasio. |
+| `DELETE` | `/payment/{id}` | `gym_owner` | Elimina un pago. |
 
 Métodos de pago válidos: `tarjeta`, `efectivo`, `transferencia`, `mercado_pago`.
 
@@ -252,7 +287,7 @@ Los importes se guardan como `NUMERIC(10, 2)` y se devuelven en el JSON como str
 
 ## Ejemplos de uso
 
-### Registro
+### Registro (en el gimnasio `centro`)
 
 ```bash
 curl -X POST http://127.0.0.1:8000/auth/register \
@@ -263,28 +298,38 @@ curl -X POST http://127.0.0.1:8000/auth/register \
     "name": "Juan",
     "lastname": "Pérez",
     "dni": "12345678",
-    "phone": "1123456789"
+    "phone": "1123456789",
+    "gym_slug": "centro"
   }'
 ```
 
-### Login
+### Login y refresh
 
 ```bash
 curl -X POST http://127.0.0.1:8000/auth/login \
   -H "Content-Type: application/x-www-form-urlencoded" \
   -d "username=socio@example.com&password=clave1234"
+
+curl -X POST http://127.0.0.1:8000/auth/refresh \
+  -H "Content-Type: application/json" \
+  -d '{"refresh_token": "<refresh-token>"}'
 ```
 
-### Asignar rol de profesor (admin)
+### Alta de un gimnasio y su dueño (admin)
 
 ```bash
-curl -X PATCH http://127.0.0.1:8000/users/5/rol \
+curl -X POST http://127.0.0.1:8000/gyms \
   -H "Authorization: Bearer <token-admin>" \
   -H "Content-Type: application/json" \
-  -d '{"rol": "profesor"}'
+  -d '{"name": "Gym Sur", "slug": "sur"}'
+
+curl -X POST http://127.0.0.1:8000/gyms/4/owner \
+  -H "Authorization: Bearer <token-admin>" \
+  -H "Content-Type: application/json" \
+  -d '{"email": "duenio@sur.com", "password": "clave1234", "name": "Laura", "lastname": "Sur", "dni": "30111222", "phone": "1130111222"}'
 ```
 
-### Crear una rutina y agregarle un ejercicio
+### Crear una rutina y agregarle un ejercicio (profesor)
 
 ```bash
 curl -X POST http://127.0.0.1:8000/routines \
@@ -300,9 +345,9 @@ curl -X POST http://127.0.0.1:8000/routines/1/exercises \
   -d '{"exercise_id": 1, "day": "lunes", "sets": 4, "repetitions": "8-12", "position": 1, "rest": 90}'
 ```
 
-## Primer administrador
+## Admin de plataforma y datos de demo
 
-El registro crea siempre usuarios `cliente`. Para crear el primer administrador hay un script idempotente:
+El registro crea siempre usuarios `cliente`. El admin de la plataforma se crea con un script idempotente:
 
 ```powershell
 .\.venv\Scripts\python.exe seed_admin.py
@@ -310,13 +355,13 @@ El registro crea siempre usuarios `cliente`. Para crear el primer administrador 
 
 Crea `admin@gymsass.com` con contraseña `Admin1234!` (cambiala con `PATCH /auth/password`). Se puede personalizar con variables de entorno: `ADMIN_EMAIL`, `ADMIN_PASSWORD`, `ADMIN_NAME`, `ADMIN_LASTNAME`, `ADMIN_DNI`, `ADMIN_PHONE`. Si ya existe un usuario con ese email, DNI o teléfono, no crea nada.
 
-Si preferís designar como admin a un usuario ya registrado, también sirve el SQL:
+Para probar el multi-gimnasio hay datos de demo (dos gimnasios, `centro` y `norte`, cada uno con `gym_owner`, profesor y cliente; contraseña `Demo1234!`):
 
-```sql
-UPDATE [user] SET rol = 'ADMIN' WHERE email = 'admin@example.com';
+```powershell
+.\.venv\Scripts\python.exe seed_demo.py
 ```
 
-A partir de ahí, el resto de los roles se asignan con `PATCH /users/{id}/rol`.
+La migración `a1c4e7b9d2f0` crea el gimnasio `principal` y le asigna los usuarios que ya existían (todos menos los `ADMIN`). Ese gimnasio no tiene `gym_owner`: crearlo con `POST /gyms/1/owner`.
 
 ## Carga inicial de ejercicios
 
