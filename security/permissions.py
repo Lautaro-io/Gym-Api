@@ -14,7 +14,7 @@ from fastapi import Depends, HTTPException, status
 
 from models.enums import RolEnum
 from models.user_model import User
-from security.jwt_service import get_current_user
+from security.jwt_service import get_current_user, get_current_user_allow_unpaid
 
 
 def _require_roles(*roles: RolEnum, detail: str):
@@ -54,3 +54,11 @@ require_staff = _require_roles(
     RolEnum.PROFESOR, RolEnum.GYM_OWNER, RolEnum.ADMIN,
     detail="No tenés permisos. Solo personal del gimnasio.",
 )
+
+
+def require_gym_owner_allow_unpaid(current_user: User = Depends(get_current_user_allow_unpaid)) -> User:
+    """gym_owner aunque su gimnasio tenga la prueba vencida (GET /gyms/me)."""
+    if current_user.rol != RolEnum.GYM_OWNER:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN,
+                            detail="No tenés permisos. Solo el dueño del gimnasio.")
+    return current_user

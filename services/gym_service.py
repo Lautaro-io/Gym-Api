@@ -1,12 +1,14 @@
 from fastapi import HTTPException, status
 
 from models import Gym, User
-from models.enums import RolEnum, UserStateEnum
+from models.enums import PlanStatusEnum, RolEnum, UserStateEnum
 from repositories.gym_repository import GymRepository
 from repositories.user_repository import UserRepository
-from schemas.gym_schema import GymCreate, GymOwnerUpdate, GymUpdate
+from schemas.gym_schema import GymCreate, GymOwnerUpdate, GymUpdate, TrialSignupRequest
 from schemas.user_schema import UserCreate
+from security.jwt_service import create_token_pair
 from services.auth_service import build_user, ensure_unique_user_data
+from services.subscription import new_trial_end
 
 
 class GymService:
@@ -47,8 +49,12 @@ class GymService:
             changes.pop("slug", None)
         elif changes["slug"] != gym.slug:
             self._ensure_slug_free(changes["slug"])
-        if changes.get("active") is None:
-            changes.pop("active", None)
+        for campo in ("active", "plan_status"):
+            if changes.get(campo) is None:
+                changes.pop(campo, None)
+        if changes.get("plan_status") == PlanStatusEnum.TRIAL and not (changes.get("trial_ends_at") or gym.trial_ends_at):
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST,
+                                detail="Para poner el gimnasio en prueba indicá trial_ends_at")
         for campo, valor in changes.items():
             setattr(gym, campo, valor)
         return self.gym_repository.update(gym)
@@ -64,6 +70,20 @@ class GymService:
         ensure_unique_user_data(self.user_repository, data)
         owner = build_user(data, RolEnum.GYM_OWNER, UserStateEnum.ACTIVO, gym.id)
         return self.user_repository.create(owner)
+
+    def is_slug_available(self, slug: str) -> bool:
+        return self.gym_repository.get_by_slug(slug) is None
+
+    def signup_trial(self, data: TrialSignupRequest) -> dict:
+        """Alta pública: gimnasio en prueba gratis + su gym_owner, y sesión iniciada."""
+        self._ensure_slug_free(data.gym.slug)
+        ensure_unique_user_data(self.user_repository, data.owner)
+
+        gym = Gym(**data.gym.model_dump(), active=True,
+                  plan_status=PlanStatusEnum.TRIAL, trial_ends_at=new_trial_end())
+        owner = build_user(data.owner, RolEnum.GYM_OWNER, UserStateEnum.ACTIVO, gym_id=None)
+        gym = self.gym_repository.create_with_owner(gym, owner)
+        return {**create_token_pair(owner.id), "gym": gym}
 
     def _ensure_slug_free(self, slug: str) -> None:
         if self.gym_repository.get_by_slug(slug):

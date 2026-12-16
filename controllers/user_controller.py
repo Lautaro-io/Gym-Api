@@ -6,7 +6,7 @@ from db import get_db
 from models import User
 from repositories.user_repository import UserRepository
 from schemas.user_schema import UserResponse, UserRolUpdate, UserStaffCreate, UserUpdate
-from security.jwt_service import get_current_user
+from security.jwt_service import get_current_user, get_current_user_allow_unpaid
 from security.permissions import require_gym_owner, require_gym_owner_or_admin, require_staff
 from services.user_service import UserService
 
@@ -14,7 +14,7 @@ router = APIRouter(prefix="/users", tags=["Users"])
 
 
 @router.get("/me", response_model=UserResponse)
-def get_me(current_user: User = Depends(get_current_user)):
+def get_me(current_user: User = Depends(get_current_user_allow_unpaid)):
     return current_user
 
 

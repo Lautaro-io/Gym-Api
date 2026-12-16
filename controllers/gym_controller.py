@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Query
 from sqlalchemy.orm import Session
 from starlette import status
 
@@ -6,9 +6,16 @@ from db import get_db
 from models import User
 from repositories.gym_repository import GymRepository
 from repositories.user_repository import UserRepository
-from schemas.gym_schema import GymCreate, GymOwnerUpdate, GymPublicResponse, GymResponse, GymUpdate
+from schemas.gym_schema import (
+    GymCreate,
+    GymOwnerUpdate,
+    GymPublicResponse,
+    GymResponse,
+    GymUpdate,
+    SlugAvailabilityResponse,
+)
 from schemas.user_schema import UserCreate, UserResponse
-from security.permissions import require_admin, require_gym_owner
+from security.permissions import require_admin, require_gym_owner, require_gym_owner_allow_unpaid
 from services.gym_service import GymService
 
 router = APIRouter(prefix="/gyms", tags=["Gyms"])
@@ -26,8 +33,17 @@ def get_public_gym(slug: str, db: Session = Depends(get_db)) -> GymPublicRespons
     return _service(db).get_public_gym(slug)
 
 
+@router.get("/slug-available", response_model=SlugAvailabilityResponse)
+def slug_available(slug: str = Query(..., min_length=1, max_length=50),
+                   db: Session = Depends(get_db)) -> SlugAvailabilityResponse:
+    """Sin auth: el wizard de prueba gratis valida el slug mientras se escribe."""
+    return SlugAvailabilityResponse(slug=slug, available=_service(db).is_slug_available(slug))
+
+
 @router.get("/me", response_model=GymResponse)
-def get_my_gym(current_user: User = Depends(require_gym_owner), db: Session = Depends(get_db)) -> GymResponse:
+def get_my_gym(current_user: User = Depends(require_gym_owner_allow_unpaid),
+               db: Session = Depends(get_db)) -> GymResponse:
+    """Datos y estado de la suscripción. Funciona aunque la prueba haya vencido (paywall)."""
     return _service(db).get_my_gym(current_user)
 
 

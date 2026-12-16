@@ -1,6 +1,6 @@
 from sqlalchemy.orm import Session
 
-from models import Gym
+from models import Gym, User
 
 
 class GymRepository:
@@ -26,4 +26,19 @@ class GymRepository:
     def update(self, gym: Gym) -> Gym:
         self.db.commit()
         self.db.refresh(gym)
+        return gym
+
+    def create_with_owner(self, gym: Gym, owner: User) -> Gym:
+        """Gimnasio + su gym_owner en un solo commit (si algo falla, no queda nada a medias)."""
+        try:
+            self.db.add(gym)
+            self.db.flush()
+            owner.gym_id = gym.id
+            self.db.add(owner)
+            self.db.commit()
+        except Exception:
+            self.db.rollback()
+            raise
+        self.db.refresh(gym)
+        self.db.refresh(owner)
         return gym

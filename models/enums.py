@@ -8,6 +8,14 @@ class RolEnum(str, enum.Enum):
     CLIENTE = "cliente"
 
 
+class PlanStatusEnum(str, enum.Enum):
+    """Estado de la suscripción de un gimnasio a la plataforma."""
+    TRIAL = "trial"            # prueba gratis (vence en gym.trial_ends_at)
+    ACTIVE = "active"          # suscripción paga al día
+    PAST_DUE = "past_due"      # pago atrasado: sigue entrando, el front avisa
+    CANCELLED = "cancelled"    # sin acceso
+
+
 class UserStateEnum(str, enum.Enum):
     ACTIVO = "activo"
     INACTIVO = "inactivo"

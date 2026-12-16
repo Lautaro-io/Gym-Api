@@ -77,7 +77,8 @@ class AuthService:
                 detail="Email o contraseña incorrectos",
                 headers={"WWW-Authenticate": "Bearer"},
             )
-        ensure_can_access(user)
+        # El gym_owner puede entrar con la suscripción vencida (para ver la pantalla de pago).
+        ensure_can_access(user, allow_unpaid=user.rol == RolEnum.GYM_OWNER)
         return create_token_pair(user.id)
 
     def refresh(self, refresh_token: str) -> dict:
@@ -87,5 +88,5 @@ class AuthService:
         if not user:
             raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Usuario no encontrado",
                                 headers={"WWW-Authenticate": "Bearer"})
-        ensure_can_access(user)
+        ensure_can_access(user, allow_unpaid=user.rol == RolEnum.GYM_OWNER)
         return create_token_pair(user.id)

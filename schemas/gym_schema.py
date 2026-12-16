@@ -1,7 +1,11 @@
 from datetime import datetime
 from typing import Optional
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, computed_field
+
+from models.enums import PlanStatusEnum
+from schemas.user_schema import TokenResponse, UserCreate
+from services.subscription import allows_access, days_left
 
 # slug: minúsculas, números y guiones (ej. "gym-centro"). Es lo que usa el registro público.
 SLUG_PATTERN = r"^[a-z0-9]+(?:-[a-z0-9]+)*$"
@@ -21,6 +25,9 @@ class GymUpdate(BaseModel):
     address: Optional[str] = Field(None, max_length=255)
     phone: Optional[str] = Field(None, max_length=15)
     active: Optional[bool] = None
+    # Suscripción: el admin activa a mano mientras no haya cobro automático.
+    plan_status: Optional[PlanStatusEnum] = None
+    trial_ends_at: Optional[datetime] = None
 
 
 class GymOwnerUpdate(BaseModel):
@@ -38,8 +45,22 @@ class GymResponse(BaseModel):
     phone: Optional[str] = None
     active: bool
     created_at: Optional[datetime] = None
+    plan_status: PlanStatusEnum
+    trial_ends_at: Optional[datetime] = None
 
     model_config = ConfigDict(from_attributes=True)
+
+    @computed_field
+    @property
+    def trial_days_left(self) -> Optional[int]:
+        """Días de prueba restantes (solo si plan_status=trial)."""
+        return days_left(self.plan_status, self.trial_ends_at)
+
+    @computed_field
+    @property
+    def has_access(self) -> bool:
+        """False si la prueba venció o la suscripción está cancelada (el front muestra el paywall)."""
+        return self.active and allows_access(self.plan_status, self.trial_ends_at)
 
 
 class GymPublicResponse(BaseModel):
@@ -48,3 +69,19 @@ class GymPublicResponse(BaseModel):
     slug: str
 
     model_config = ConfigDict(from_attributes=True)
+
+
+class SlugAvailabilityResponse(BaseModel):
+    slug: str
+    available: bool
+
+
+class TrialSignupRequest(BaseModel):
+    """Alta pública de la prueba gratis: el gimnasio y la cuenta de su dueño."""
+    gym: GymCreate
+    owner: UserCreate
+
+
+class TrialSignupResponse(TokenResponse):
+    """Tokens de la sesión del nuevo gym_owner (login automático) + el gimnasio creado."""
+    gym: GymResponse

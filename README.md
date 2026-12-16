@@ -155,6 +155,22 @@ Reglas transversales:
 - Email, DNI y teléfono son únicos en todo el sistema: una persona pertenece a un solo gimnasio.
 - El catálogo de ejercicios es **global**: cualquier personal puede agregar; editar/borrar solo `admin`.
 
+## Prueba gratis y suscripción
+
+- `POST /signup/trial` (público) crea el gimnasio en `plan_status=trial` con `trial_ends_at` = hoy + 30 días, crea su `gym_owner` y devuelve la sesión iniciada (mismos campos que el login + `gym`).
+- Estados de `plan_status`: `trial`, `active`, `past_due` (sigue entrando, el front avisa), `cancelled`.
+- Prueba vencida o `cancelled` → **402** en cualquier request de ese gimnasio. El `gym_owner` igual puede loguearse, refrescar y ver `GET /users/me` y `GET /gyms/me` para que el front muestre la pantalla de suscripción.
+- `GET /gyms/me` y `GET /gyms/{id}` incluyen `plan_status`, `trial_ends_at`, `trial_days_left` y `has_access`.
+- Mientras no haya cobro automático, el admin activa a mano: `PATCH /gyms/{id}` con `{"plan_status": "active"}`.
+- Los gimnasios creados por el admin (`POST /gyms`) nacen `active`.
+
+```bash
+curl -X POST http://127.0.0.1:8000/signup/trial \
+  -H "Content-Type: application/json" \
+  -d '{"gym": {"name": "Gym Sur", "slug": "gym-sur"},
+       "owner": {"email": "duenio@sur.com", "password": "clave1234", "name": "Laura", "lastname": "Sur", "dni": "30111222", "phone": "1130111222"}}'
+```
+
 ## Autenticación (JWT)
 
 - `POST /auth/login` (form OAuth2) devuelve un **par de tokens**:
@@ -183,13 +199,15 @@ Reglas transversales:
 
 | Método | Ruta | Acceso | Descripción |
 |---|---|---|---|
+| `POST` | `/signup/trial` | Público | Prueba gratis: crea gimnasio + `gym_owner` y devuelve la sesión. |
+| `GET` | `/gyms/slug-available?slug=` | Público | `{"slug", "available"}` para validar el slug en vivo. |
 | `GET` | `/gyms/public/{slug}` | Público | Nombre del gimnasio, para la pantalla de registro. `404` si no existe o está suspendido. |
 | `GET` | `/gyms/me` | `gym_owner` | Datos de su gimnasio. |
 | `PATCH` | `/gyms/me` | `gym_owner` | Edita nombre, dirección y teléfono (no el slug ni el estado). |
 | `POST` | `/gyms` | `admin` | Crea un gimnasio (`name`, `slug`, `address`, `phone`). Slug repetido → `409`. |
 | `GET` | `/gyms` | `admin` | Lista los gimnasios. |
 | `GET` | `/gyms/{id}` | `admin` | Detalle. |
-| `PATCH` | `/gyms/{id}` | `admin` | Edita; `{"active": true/false}` reactiva o suspende. |
+| `PATCH` | `/gyms/{id}` | `admin` | Edita; `active` suspende/reactiva; `plan_status` y `trial_ends_at` manejan la suscripción. |
 | `DELETE` | `/gyms/{id}` | `admin` | Baja lógica (suspende el gimnasio y bloquea a sus usuarios). |
 | `POST` | `/gyms/{id}/owner` | `admin` | Crea la cuenta `gym_owner` del gimnasio. |
 

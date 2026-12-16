@@ -9,7 +9,8 @@ from sqlalchemy.orm import Session
 from starlette import status
 
 from db import get_db
-from models.enums import UserStateEnum
+from models.enums import RolEnum, UserStateEnum
+from services.subscription import subscription_allows_access, subscription_block_detail
 from repositories.user_repository import UserRepository
 
 load_dotenv()
@@ -78,19 +79,43 @@ def decode_token(token: str, expected_type: str) -> int:
                             headers={"WWW-Authenticate": "Bearer"})
 
 
-def ensure_can_access(user) -> None:
-    """Bloquea usuarios dados de baja o de un gimnasio suspendido (aunque tengan token vigente)."""
+def ensure_can_access(user, allow_unpaid: bool = False) -> None:
+    """Bloquea (aunque el token esté vigente) a:
+
+    - usuarios dados de baja → 403;
+    - usuarios de un gimnasio suspendido por el admin → 403;
+    - usuarios de un gimnasio sin suscripción válida (prueba vencida o cancelada) → 402.
+      `allow_unpaid=True` deja pasar ese caso (lo usan las rutas mínimas del gym_owner
+      para poder ver su estado y suscribirse).
+    """
     if user.state == UserStateEnum.INACTIVO:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Usuario dado de baja")
-    if user.gym is not None and not user.gym.active:
+    gym = user.gym
+    if gym is None:
+        return
+    if not gym.active:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="El gimnasio está suspendido")
+    if not allow_unpaid and not subscription_allows_access(gym):
+        raise HTTPException(status_code=status.HTTP_402_PAYMENT_REQUIRED, detail=subscription_block_detail(gym))
 
 
-def get_current_user(token: str = Depends(oauth2_scheme), db: Session = Depends(get_db)):
+def _load_user(token: str, db: Session):
     user_id = decode_token(token, ACCESS_TOKEN_TYPE)
     user = UserRepository(db).get_by_id(user_id)
     if user is None:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Usuario no encontrado",
                             headers={"WWW-Authenticate": "Bearer"})
+    return user
+
+
+def get_current_user(token: str = Depends(oauth2_scheme), db: Session = Depends(get_db)):
+    user = _load_user(token, db)
     ensure_can_access(user)
+    return user
+
+
+def get_current_user_allow_unpaid(token: str = Depends(oauth2_scheme), db: Session = Depends(get_db)):
+    """Como get_current_user, pero deja pasar al gym_owner de un gimnasio con la suscripción vencida."""
+    user = _load_user(token, db)
+    ensure_can_access(user, allow_unpaid=user.rol == RolEnum.GYM_OWNER)
     return user

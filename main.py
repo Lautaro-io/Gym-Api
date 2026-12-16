@@ -4,6 +4,7 @@ from starlette.middleware.cors import CORSMiddleware
 from controllers import (
     auth_controller,
     gym_controller,
+    signup_controller,
     user_controller,
     sport_profile_controller,
     routine_controller,
@@ -19,6 +20,7 @@ init_db()
 
 app.include_router(auth_controller.router)
 app.include_router(gym_controller.router)
+app.include_router(signup_controller.router)
 app.include_router(user_controller.router)
 app.include_router(sport_profile_controller.router)
 app.include_router(routine_controller.router)
