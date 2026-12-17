@@ -21,10 +21,12 @@ def test_otro_owner_solo_ve_el_suyo(client, auth_other_owner):
     assert ids == {5, 6}
 
 
-def test_admin_ve_todos_y_filtra_por_gym(client, auth_admin):
-    assert len(client.get("/users", headers=auth_admin).json()) == 6
-    ids = {u["id"] for u in client.get("/users?gym_id=2", headers=auth_admin).json()}
-    assert ids == {5, 6}
+def test_admin_solo_ve_cuentas_de_gimnasios(client, auth_admin):
+    # dueños (1 y 5) y el admin (4); nunca socios ni profesores
+    assert {u["id"] for u in client.get("/users", headers=auth_admin).json()} == {1, 4, 5}
+    assert {u["id"] for u in client.get("/users?gym_id=2", headers=auth_admin).json()} == {5}
+    assert client.get("/users?rol=cliente", headers=auth_admin).json() == []
+    assert client.get("/users/3", headers=auth_admin).status_code == 404
 
 
 def test_owner_ignora_gym_id_ajeno(client):
@@ -66,7 +68,7 @@ def test_owner_no_asigna_gym_owner_ni_admin(client):
 
 
 def test_admin_no_opera_socios_pero_si_gym_owners(client, auth_admin):
-    assert client.patch("/users/3", json={"name": "Nombre"}, headers=auth_admin).status_code == 403
+    assert client.patch("/users/3", json={"name": "Nombre"}, headers=auth_admin).status_code == 404
     assert client.patch("/users/5", json={"name": "Dueño Editado"}, headers=auth_admin).status_code == 200
     assert client.delete("/users/5", headers=auth_admin).status_code == 204
 
@@ -97,10 +99,13 @@ def test_pagos_filtrados(client, auth_other_owner):
     assert client.get("/payment/6/status").status_code == 404
 
 
-def test_admin_lee_pagos_pero_no_cobra(client, auth_admin):
+def test_admin_no_ve_cobros_ni_datos_de_socios(client, auth_admin):
     client.post("/payment", json={"user_id": 3, "amount": "1000", "payment_method": "efectivo",
                                   "expiration_date": FUTURO})
-    assert len(client.get("/payment", headers=auth_admin).json()) == 1
+    assert client.get("/payment", headers=auth_admin).status_code == 403
+    assert client.get("/payment/3/status", headers=auth_admin).status_code == 403
+    assert client.get("/routines", headers=auth_admin).status_code == 403
+    assert client.get("/sport-profiles", headers=auth_admin).status_code == 403
     payload = {"user_id": 3, "amount": "1000", "payment_method": "efectivo", "expiration_date": FUTURO}
     assert client.post("/payment", json=payload, headers=auth_admin).status_code == 403
 

@@ -160,6 +160,12 @@ Reglas transversales:
 - Email, DNI y teléfono son únicos en todo el sistema: una persona pertenece a un solo gimnasio.
 - El catálogo de ejercicios es **global**: cualquier personal puede agregar; editar/borrar solo `admin`.
 
+## Privacidad del admin de plataforma
+
+El `admin` ve los gimnasios, las cuentas `gym_owner`, el catálogo y **cantidades** por gimnasio (`/gyms/stats`).
+No ve datos de socios ni profesores, ni sus pagos, rutinas o perfiles: esos datos son de cada gimnasio (en
+`services/scope.py`, `same_gym` solo le deja ver roles `admin`/`gym_owner`).
+
 ## Prueba gratis y suscripción
 
 - `POST /signup/trial` (público) crea el gimnasio en `plan_status=trial` con `trial_ends_at` = hoy + 30 días, crea su `gym_owner` y devuelve la sesión iniciada (mismos campos que el login + `gym`).
@@ -209,6 +215,10 @@ curl -X POST http://127.0.0.1:8000/signup/trial \
 | `POST` | `/signup/trial` | Público | Prueba gratis: crea gimnasio + `gym_owner` y devuelve la sesión. |
 | `GET` | `/gyms/slug-available?slug=` | Público | `{"slug", "available"}` para validar el slug en vivo. |
 | `GET` | `/gyms/public/{slug}` | Público | Nombre del gimnasio, para la pantalla de registro. `404` si no existe o está suspendido. |
+| `GET` | `/gyms/stats` | `admin` | Por gimnasio: cantidad de socios (activos y pendientes), profesores y hasta cuándo pagó. Sin datos personales. |
+| `GET` | `/gyms/payments` | `admin` | Cobros de la plataforma a los gimnasios (suscripciones): `gym_id`, `desde`, `hasta`, `limit`/`offset` + `X-Total-Count`. |
+| `POST` | `/gyms/{id}/payments` | `admin` | Registra un pago de suscripción (`amount`, `payment_method`, `currency` USD): cubre un mes más desde el último vencimiento y deja el gimnasio `active`. |
+| `DELETE` | `/gyms/payments/{id}` | `admin` | Borra un cobro mal cargado. |
 | `GET` | `/gyms/me` | `gym_owner` | Datos de su gimnasio. |
 | `PATCH` | `/gyms/me` | `gym_owner` | Edita nombre, dirección y teléfono (no el slug ni el estado). |
 | `POST` | `/gyms` | `admin` | Crea un gimnasio (`name`, `slug`, `address`, `phone`). Slug repetido → `409`. |
@@ -231,6 +241,7 @@ curl -X POST http://127.0.0.1:8000/signup/trial \
 | `GET` | `/users/{id}` | `profesor` / `gym_owner` / `admin` | Detalle (otro gimnasio → `404`). |
 | `PATCH` | `/users/{id}` | `gym_owner` / `admin` | `gym_owner`: profesores y clientes de su gimnasio. `admin`: cuentas `gym_owner`. |
 | `PATCH` | `/users/{id}/habilitar` | `gym_owner` / `admin` | Habilita (o reactiva) al usuario. |
+| `PATCH` | `/users/{id}/password` | `gym_owner` / `admin` | Body `{"new_password"}`: clave nueva para quien la olvidó. El admin, a cuentas `gym_owner`; el dueño, a sus socios y profesores. |
 | `PATCH` | `/users/{id}/rol` | `gym_owner` | Solo `profesor` ↔ `cliente`. No permite cambiar el propio rol. |
 | `DELETE` | `/users/{id}` | `gym_owner` / `admin` | Baja lógica (`inactivo`); conserva su historial. |
 
@@ -469,8 +480,9 @@ La API corre en Docker (`Dockerfile`) y `render.yaml` describe el servicio.
    `alembic upgrade head` antes de levantar la API.
 3. **Datos iniciales:** desde tu máquina, con `DATABASE_URL` apuntando a Neon (y `alembic upgrade head` hecho): `python seed_admin.py` (admin) y
    `python seed_exercises.py` + `python seed_exercise_muscles.py` (catálogo). No correr los seeds de demo en producción.
-4. **Mails:** Resend (gratis hasta 3.000 por mes) con un dominio verificado: `SMTP_HOST=smtp.resend.com`,
-   `SMTP_USER=resend`, `SMTP_PASSWORD=<API key>`. Sin `SMTP_HOST` el link se escribe en el log.
+4. **Mails:** Resend (gratis hasta 3.000 por mes) con un dominio verificado: `RESEND_API_KEY=re_...` y
+   `MAIL_FROM="GymSystem <no-reply@tu-dominio>"`. Se envían por la API HTTPS de Resend porque Render gratis bloquea
+   los puertos SMTP. Sin `RESEND_API_KEY` el link se escribe en el log.
 
 Limitaciones del plan gratis de Render: el servicio se duerme a los 15 minutos sin uso (la primera visita tarda ~50 s)
 y el disco se borra en cada deploy, así que las imágenes subidas a ejercicios (`/media`) se pierden: para eso hace

@@ -22,13 +22,7 @@ services:
         sync: false   # https://<tu-sitio>.netlify.app
       - key: FRONTEND_URL
         sync: false   # la misma URL de Netlify: arma el link de "olvidé mi contraseña"
-      - key: SMTP_HOST
-        sync: false   # smtp.resend.com
-      - key: SMTP_PORT
-        value: "587"
-      - key: SMTP_USER
-        sync: false   # resend
-      - key: SMTP_PASSWORD
-        sync: false   # la API key de Resend
+      - key: RESEND_API_KEY
+        sync: false   # API key de Resend (re_...): los mails salen por HTTPS (Render gratis bloquea SMTP)
       - key: MAIL_FROM
-        sync: false   # GymSystem <no-reply@tu-dominio>
+        sync: false   # GymSystem <no-reply@tu-dominio-verificado>

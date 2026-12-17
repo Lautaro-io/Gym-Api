@@ -7,7 +7,7 @@ from models import User
 from models.enums import RolEnum, UserStateEnum
 from repositories.payment_repository import PaymentRepository
 from repositories.user_repository import UserRepository
-from schemas.user_schema import UserResponse, UserRolUpdate, UserStaffCreate, UserUpdate
+from schemas.user_schema import UserPasswordReset, UserResponse, UserRolUpdate, UserStaffCreate, UserUpdate
 from security.jwt_service import get_current_user, get_current_user_allow_unpaid
 from security.permissions import require_gym_owner, require_gym_owner_or_admin, require_staff
 from services.spreadsheet import template_xlsx
@@ -88,6 +88,13 @@ def update_user(id: int, user_update: UserUpdate, current_user: User = Depends(r
 def enable_user(id: int, current_user: User = Depends(require_gym_owner_or_admin),
                 db: Session = Depends(get_db)) -> UserResponse:
     return UserService(UserRepository(db)).enable_user(current_user, id)
+
+
+@router.patch("/{id}/password", response_model=UserResponse)
+def reset_user_password(id: int, data: UserPasswordReset, current_user: User = Depends(require_gym_owner_or_admin),
+                        db: Session = Depends(get_db)) -> UserResponse:
+    """Clave nueva para quien la olvidó: el admin a los dueños, el dueño a sus socios y profesores."""
+    return UserService(UserRepository(db)).reset_password(current_user, id, data)
 
 
 @router.patch("/{id}/rol", response_model=UserResponse)
