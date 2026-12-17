@@ -4,18 +4,23 @@ from starlette import status
 
 from db import get_db
 from models import User
+from repositories.exercise_repository import ExerciseRepository
+from repositories.routine_exercise_repository import RoutineExerciseRepository
 from repositories.routine_repository import RoutineRepository
 from repositories.sport_profile_repository import SportProfileRepository
 from repositories.user_repository import UserRepository
 from schemas.routine_schema import (
     RoutineCreate,
     RoutineDetailResponse,
+    RoutineFromTemplate,
     RoutineResponse,
+    RoutineTemplateResponse,
     RoutineUpdate,
 )
 from security.jwt_service import get_current_user
 from security.permissions import require_profesor, require_staff
 from services.routine_service import RoutineService
+from services.routine_template_service import RoutineTemplateService
 
 router = APIRouter(prefix="/routines", tags=["Routines"])
 
@@ -38,6 +43,24 @@ def get_routines(
 ) -> list[RoutineResponse]:
     routine_service = RoutineService(RoutineRepository(db), UserRepository(db), SportProfileRepository(db))
     return routine_service.get_all_routines(current_user, gym_id)
+
+
+def _templates(db: Session) -> RoutineTemplateService:
+    routines = RoutineService(RoutineRepository(db), UserRepository(db), SportProfileRepository(db))
+    return RoutineTemplateService(routines, ExerciseRepository(db), RoutineExerciseRepository(db))
+
+
+@router.get("/templates", response_model=list[RoutineTemplateResponse])
+def list_templates(current_user: User = Depends(require_profesor), db: Session = Depends(get_db)):
+    """Plantillas de rutina listas para asignar (profesor y dueño)."""
+    return _templates(db).list_templates()
+
+
+@router.post("/from-template", response_model=RoutineDetailResponse, status_code=status.HTTP_201_CREATED)
+def create_from_template(data: RoutineFromTemplate, current_user: User = Depends(require_profesor),
+                         db: Session = Depends(get_db)):
+    """Crea la rutina del socio con todos los ejercicios de la plantilla (los que falten en el catálogo se saltean)."""
+    return _templates(db).create_from_template(data, current_user)
 
 
 @router.get("/me", response_model=list[RoutineDetailResponse])

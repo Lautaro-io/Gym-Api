@@ -16,6 +16,7 @@ from security.jwt_service import (
     decode_token,
     ensure_can_access,
     password_fingerprint,
+    refresh_remembers,
 )
 from services.password_service import hash_password, verify_password
 
@@ -95,7 +96,7 @@ class AuthService:
         user.hashed_password = hash_password(new_password)
         return self.user_repository.update(user)
 
-    def login(self, email: str, password: str) -> dict:
+    def login(self, email: str, password: str, remember: bool = False) -> dict:
         user = self.user_repository.get_by_email(email)
         # Mismo 401 para email inexistente y contraseña mala: no revela qué emails existen.
         if not user or not verify_password(password, user.hashed_password):
@@ -106,7 +107,7 @@ class AuthService:
             )
         # El gym_owner puede entrar con la suscripción vencida (para ver la pantalla de pago).
         ensure_can_access(user, allow_unpaid=user.rol == RolEnum.GYM_OWNER)
-        return create_token_pair(user.id)
+        return create_token_pair(user.id, remember=remember)
 
     def refresh(self, refresh_token: str) -> dict:
         """Canjea un refresh token válido por un par nuevo (access + refresh)."""
@@ -116,4 +117,4 @@ class AuthService:
             raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Usuario no encontrado",
                                 headers={"WWW-Authenticate": "Bearer"})
         ensure_can_access(user, allow_unpaid=user.rol == RolEnum.GYM_OWNER)
-        return create_token_pair(user.id)
+        return create_token_pair(user.id, remember=refresh_remembers(refresh_token))

@@ -1,14 +1,17 @@
-from fastapi import APIRouter, Depends, Query, Response
+from fastapi import APIRouter, Depends, File, Query, Response, UploadFile
 from sqlalchemy.orm import Session
 from starlette import status
 
 from db import get_db
 from models import User
 from models.enums import RolEnum, UserStateEnum
+from repositories.payment_repository import PaymentRepository
 from repositories.user_repository import UserRepository
 from schemas.user_schema import UserResponse, UserRolUpdate, UserStaffCreate, UserUpdate
 from security.jwt_service import get_current_user, get_current_user_allow_unpaid
 from security.permissions import require_gym_owner, require_gym_owner_or_admin, require_staff
+from services.spreadsheet import template_xlsx
+from services.user_import_service import UserImportService
 from services.user_service import UserService
 
 router = APIRouter(prefix="/users", tags=["Users"])
@@ -31,6 +34,27 @@ def create_user(data: UserStaffCreate, current_user: User = Depends(require_gym_
                 db: Session = Depends(get_db)) -> UserResponse:
     """El gym_owner da de alta un profesor o cliente en su gimnasio."""
     return UserService(UserRepository(db)).create_gym_user(current_user, data)
+
+
+@router.get("/import/template")
+def import_template(current_user: User = Depends(require_gym_owner)) -> Response:
+    """Planilla modelo (.xlsx) para importar socios."""
+    return Response(content=template_xlsx(), headers={"Content-Disposition": 'attachment; filename="socios-gymsystem.xlsx"'},
+                    media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+
+
+@router.post("/import")
+async def import_members(file: UploadFile = File(...), current_user: User = Depends(require_gym_owner),
+                         db: Session = Depends(get_db)) -> dict:
+    """Alta masiva de socios desde Excel (.xlsx) o CSV, hasta 300 por archivo.
+
+    Columnas: Nombre, Apellido, DNI, Email (obligatorias), Teléfono, Monto cuota y Vence (opcionales; con
+    monto y vencimiento se registra el pago). Quedan habilitados, con contraseña inicial "Gym" + DNI.
+    Las filas con errores o datos repetidos se saltean y vuelven en `skipped`.
+    """
+    content = await file.read()
+    service = UserImportService(UserRepository(db), PaymentRepository(db))
+    return service.import_members(current_user, file.filename or "", content)
 
 
 @router.get("", response_model=list[UserResponse])

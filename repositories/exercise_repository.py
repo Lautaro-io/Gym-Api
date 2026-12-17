@@ -35,3 +35,10 @@ class ExerciseRepository:
 
     def get_by_name(self, name: str) -> Exercise | None:
         return self.db.query(Exercise).filter(Exercise.name == name).first()
+
+    def get_by_names(self, names: list[str]) -> dict[str, Exercise]:
+        """Ejercicios cuyo nombre está en la lista, por nombre en minúscula."""
+        if not names:
+            return {}
+        rows = self.db.query(Exercise).filter(Exercise.name.in_(names)).all()
+        return {e.name.lower(): e for e in rows}

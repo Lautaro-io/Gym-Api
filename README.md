@@ -196,7 +196,7 @@ curl -X POST http://127.0.0.1:8000/signup/trial \
 | Método | Ruta | Acceso | Descripción |
 |---|---|---|---|
 | `POST` | `/auth/register` | Público | Registro de socio en un gimnasio (`gym_slug`). Crea `cliente` en `pendiente_habilitacion`. |
-| `POST` | `/auth/login` | Público | Form OAuth2 (`username=<email>`, `password=<clave>`). Devuelve access + refresh. |
+| `POST` | `/auth/login` | Público | Form OAuth2 (`username=<email>`, `password=<clave>`, opcional `remember=true`). Devuelve access + refresh. Con `remember` el refresh dura 30 días (`REFRESH_TOKEN_REMEMBER_DAYS`) y cada refresh lo renueva. |
 | `POST` | `/auth/refresh` | Público (refresh token) | Body `{"refresh_token": "..."}`. Devuelve un par nuevo. |
 | `PATCH` | `/auth/password` | Autenticado | Cambia la contraseña propia (`old_password` y `new_password`). |
 | `POST` | `/auth/forgot-password` | Público | Body `{"email"}`. Manda un link para restablecer (vence en 30 min, sirve una vez). Responde `202` igual exista o no el email. |
@@ -225,6 +225,8 @@ curl -X POST http://127.0.0.1:8000/signup/trial \
 | `GET` | `/users/me` | Autenticado | Datos del usuario logueado (incluye `gym_id`). |
 | `PATCH` | `/users/me` | Autenticado | Edita los propios datos (`email`, `name`, `lastname`, `dni`, `phone`). |
 | `POST` | `/users` | `gym_owner` | Alta de `profesor` (habilitado) o `cliente` (pendiente) en su gimnasio. |
+| `GET` | `/users/import/template` | `gym_owner` | Planilla modelo (.xlsx) para importar socios. |
+| `POST` | `/users/import` | `gym_owner` | Multipart `file` (.xlsx o .csv, hasta 300 filas). Columnas Nombre, Apellido, DNI, Email (+ Teléfono, Monto cuota, Vence, con sinónimos). Crea socios habilitados con contraseña inicial `Gym` + DNI y, con monto y vencimiento, su pago. Devuelve `created`, `payments` y `skipped` (fila y motivo). |
 | `GET` | `/users` | `profesor` / `gym_owner` / `admin` | Usuarios del gimnasio propio. El admin ve todos o `?gym_id=`. Filtros `rol`, `state`, `q` (nombre, email o DNI); `limit`/`offset` paginan y el header `X-Total-Count` trae el total. |
 | `GET` | `/users/{id}` | `profesor` / `gym_owner` / `admin` | Detalle (otro gimnasio → `404`). |
 | `PATCH` | `/users/{id}` | `gym_owner` / `admin` | `gym_owner`: profesores y clientes de su gimnasio. `admin`: cuentas `gym_owner`. |
@@ -267,6 +269,8 @@ Grupos musculares válidos: `pecho`, `espalda`, `pierna`, `hombro`, `biceps`, `t
 | `GET` | `/routines` | `profesor` / `gym_owner` / `admin` | Rutinas del gimnasio (admin: todas o `?gym_id=`). |
 | `GET` | `/routines/{id}` | Dueño o personal del gimnasio | Detalle de una rutina con sus ejercicios. |
 | `POST` | `/routines` | `profesor` / `gym_owner` | Crea una rutina para un socio de su gimnasio. |
+| `GET` | `/routines/templates` | `profesor` / `gym_owner` | Plantillas listas (`services/routine_templates.py`): full body, torso/pierna, empuje/tirón/piernas, glúteos, hipertrofia. |
+| `POST` | `/routines/from-template` | `profesor` / `gym_owner` | Body `{user_id, template_id, date_generated}`: crea la rutina con todos los ejercicios de la plantilla (los que no estén en el catálogo se saltean). |
 | `PATCH` | `/routines/{id}` | `profesor` / `gym_owner` | Actualiza fecha o estado de la rutina. |
 | `DELETE` | `/routines/{id}` | `profesor` / `gym_owner` | Elimina una rutina y sus ejercicios. |
 

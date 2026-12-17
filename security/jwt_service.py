@@ -26,6 +26,8 @@ ALGORITHM = os.getenv("ALGORITHM", "HS256")
 # los 30 minutos y un access robado vence rápido.
 ACCESS_TOKEN_EXPIRE_MINUTES = int(os.getenv("ACCESS_TOKEN_EXPIRE_MINUTES", 30))
 REFRESH_TOKEN_EXPIRE_DAYS = int(os.getenv("REFRESH_TOKEN_EXPIRE_DAYS", 7))
+# "Recordarme": el refresh dura más y cada refresh lo renueva, así una sesión en uso no vence nunca
+REFRESH_TOKEN_REMEMBER_DAYS = int(os.getenv("REFRESH_TOKEN_REMEMBER_DAYS", 30))
 
 ACCESS_TOKEN_TYPE = "access"
 REFRESH_TOKEN_TYPE = "refresh"
@@ -46,15 +48,16 @@ def create_access_token(data: dict) -> str:
     return _encode(data, ACCESS_TOKEN_TYPE, timedelta(minutes=ACCESS_TOKEN_EXPIRE_MINUTES))
 
 
-def create_refresh_token(data: dict) -> str:
-    return _encode(data, REFRESH_TOKEN_TYPE, timedelta(days=REFRESH_TOKEN_EXPIRE_DAYS))
+def create_refresh_token(data: dict, remember: bool = False) -> str:
+    days = REFRESH_TOKEN_REMEMBER_DAYS if remember else REFRESH_TOKEN_EXPIRE_DAYS
+    return _encode({**data, "rem": remember}, REFRESH_TOKEN_TYPE, timedelta(days=days))
 
 
-def create_token_pair(user_id: int) -> dict:
+def create_token_pair(user_id: int, remember: bool = False) -> dict:
     data = {"sub": str(user_id)}
     return {
         "access_token": create_access_token(data),
-        "refresh_token": create_refresh_token(data),
+        "refresh_token": create_refresh_token(data, remember),
         "token_type": "bearer",
         "expires_in": ACCESS_TOKEN_EXPIRE_MINUTES * 60,
     }
@@ -80,6 +83,14 @@ def decode_reset_token(token: str) -> tuple[int, str]:
         return int(payload["sub"]), str(payload["pwh"])
     except (jwt.PyJWTError, KeyError, TypeError, ValueError):
         raise invalid
+
+
+def refresh_remembers(token: str) -> bool:
+    """Si el refresh (ya validado con decode_token) se emitió con "Recordarme"."""
+    try:
+        return bool(jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM]).get("rem", False))
+    except jwt.PyJWTError:
+        return False
 
 
 def decode_token(token: str, expected_type: str) -> int:
