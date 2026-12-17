@@ -1,4 +1,4 @@
-from fastapi import APIRouter, BackgroundTasks, Depends
+from fastapi import APIRouter, BackgroundTasks, Depends, Form
 from fastapi.security import OAuth2PasswordRequestForm
 from sqlalchemy.orm import Session
 from starlette import status
@@ -40,9 +40,13 @@ def update_password(data: UserPasswordUpdate, current_user: User = Depends(get_c
 
 
 @router.post("/login", response_model=TokenResponse)
-def login(form_data: OAuth2PasswordRequestForm = Depends(), db: Session = Depends(get_db)):
-    """Form OAuth2 (`username`=email). Devuelve access token (corto) + refresh token (largo)."""
-    return _service(db).login(form_data.username, form_data.password)
+def login(form_data: OAuth2PasswordRequestForm = Depends(), remember: bool = Form(False),
+          db: Session = Depends(get_db)):
+    """Form OAuth2 (`username`=email). Devuelve access token (corto) + refresh token (largo).
+
+    `remember=true` ("Recordarme"): el refresh dura REFRESH_TOKEN_REMEMBER_DAYS (30) y cada refresh lo renueva.
+    """
+    return _service(db).login(form_data.username, form_data.password, remember)
 
 
 @router.post("/refresh", response_model=TokenResponse)

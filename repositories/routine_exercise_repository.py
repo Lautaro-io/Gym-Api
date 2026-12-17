@@ -66,3 +66,7 @@ class RoutineExerciseRepository:
     def delete_routine_exercise(self, routine_exercise: RoutineExercise) -> None:
         self.db.delete(routine_exercise)
         self.db.commit()
+    def add_many(self, routine_exercises: list[RoutineExercise]) -> None:
+        """Alta en bloque (plantillas): un solo commit."""
+        self.db.add_all(routine_exercises)
+        self.db.commit()

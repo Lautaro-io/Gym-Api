@@ -115,3 +115,36 @@ def test_access_token_no_sirve_como_reset(client):
     res = client.post("/auth/reset-password", json={"token": create_access_token({"sub": "3"}),
                                                      "new_password": "NuevaClave1"})
     assert res.status_code == 400
+
+
+# --- Recordarme ---
+
+def _exp_days(token: str) -> float:
+    import jwt as pyjwt
+    from security.jwt_service import ALGORITHM, SECRET_KEY
+    payload = pyjwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM])
+    return (payload["exp"] - payload["iat"]) / 86400
+
+
+def test_refresh_con_recordarme_dura_30_dias_y_se_mantiene(client):
+    from security.jwt_service import create_refresh_token
+    token = create_refresh_token({"sub": "3"}, remember=True)
+    assert round(_exp_days(token)) == 30
+    res = client.post("/auth/refresh", json={"refresh_token": token})
+    assert res.status_code == 200
+    assert round(_exp_days(res.json()["refresh_token"])) == 30
+
+
+def test_refresh_sin_recordarme_dura_lo_normal(client):
+    from security.jwt_service import REFRESH_TOKEN_EXPIRE_DAYS, create_refresh_token
+    token = create_refresh_token({"sub": "3"})
+    res = client.post("/auth/refresh", json={"refresh_token": token})
+    assert round(_exp_days(res.json()["refresh_token"])) == REFRESH_TOKEN_EXPIRE_DAYS
+
+
+def test_login_con_recordarme(client):
+    _, link = _link("cliente@gymsass.com")
+    client.post("/auth/reset-password", json={"token": link.split("token=")[1], "new_password": "NuevaClave1"})
+    res = client.post("/auth/login", data={"username": "cliente@gymsass.com", "password": "NuevaClave1", "remember": "true"})
+    assert res.status_code == 200
+    assert round(_exp_days(res.json()["refresh_token"])) == 30
