@@ -20,3 +20,5 @@ TASKS.md
 
 # Archivos subidos (imágenes de ejercicios)
 media/
+.env.*
+!.env.example

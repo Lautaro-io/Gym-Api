@@ -12,3 +12,4 @@ tests/
 *.md
 !README.md
 .pytest_cache/
+.env.*
