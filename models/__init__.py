@@ -1,4 +1,5 @@
 from models.exercise import Exercise
+from models.gym import Gym
 from models.payment import Payment
 from models.routine import Routine
 from models.routine_exercise import RoutineExercise
@@ -6,6 +7,7 @@ from models.sport_profile import SportProfile
 from models.user_model import User
 
 __all__ = [
+    "Gym",
     "User",
     "SportProfile",
     "Payment",

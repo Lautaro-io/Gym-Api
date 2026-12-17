@@ -14,7 +14,7 @@ from schemas.routine_schema import (
     RoutineUpdate,
 )
 from security.jwt_service import get_current_user
-from security.permissions import require_profesor
+from security.permissions import require_profesor, require_staff
 from services.routine_service import RoutineService
 
 router = APIRouter(prefix="/routines", tags=["Routines"])
@@ -27,16 +27,17 @@ def create_routine(
     db: Session = Depends(get_db),
 ) -> RoutineResponse:
     routine_service = RoutineService(RoutineRepository(db), UserRepository(db), SportProfileRepository(db))
-    return routine_service.create_routine(routine_data.user_id, routine_data)
+    return routine_service.create_routine(routine_data, current_user)
 
 
 @router.get("", response_model=list[RoutineResponse])
 def get_routines(
-    current_user: User = Depends(require_profesor),
+    gym_id: int | None = None,
+    current_user: User = Depends(require_staff),
     db: Session = Depends(get_db),
 ) -> list[RoutineResponse]:
     routine_service = RoutineService(RoutineRepository(db), UserRepository(db), SportProfileRepository(db))
-    return routine_service.get_all_routines()
+    return routine_service.get_all_routines(current_user, gym_id)
 
 
 @router.get("/me", response_model=list[RoutineDetailResponse])
@@ -66,7 +67,7 @@ def update_routine(
     db: Session = Depends(get_db),
 ) -> RoutineResponse:
     routine_service = RoutineService(RoutineRepository(db), UserRepository(db), SportProfileRepository(db))
-    return routine_service.update_routine(id, routine_data)
+    return routine_service.update_routine(id, routine_data, current_user)
 
 
 @router.delete("/{id}", status_code=status.HTTP_204_NO_CONTENT)
@@ -76,4 +77,4 @@ def delete_routine(
     db: Session = Depends(get_db),
 ) -> None:
     routine_service = RoutineService(RoutineRepository(db), UserRepository(db), SportProfileRepository(db))
-    routine_service.delete_routine(id)
+    routine_service.delete_routine(id, current_user)

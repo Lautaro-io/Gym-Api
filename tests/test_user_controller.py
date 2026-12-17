@@ -91,7 +91,7 @@ def test_update_user_profesor_forbidden(client, auth_profesor):
 
 def test_update_user_duplicate_email(client):
     # 1. Intentamos ponerle al cliente el email del admin
-    response = client.patch("/users/3", json={"email": "admin@gymsass.com"})
+    response = client.patch("/users/3", json={"email": "owner@gymsass.com"})
 
     # 2. Comprobamos que rechaza el duplicado (409)
     assert response.status_code == 409

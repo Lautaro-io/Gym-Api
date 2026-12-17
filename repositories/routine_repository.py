@@ -1,6 +1,6 @@
 from sqlalchemy.orm import Session, selectinload
 
-from models import Routine, RoutineExercise
+from models import Routine, RoutineExercise, User
 
 
 class RoutineRepository:
@@ -14,12 +14,13 @@ class RoutineRepository:
         self.db.refresh(routine_create)
         return routine_create
 
-    def get_all_routines(self) -> list[Routine]:
-        return (
-            self.db.query(Routine)
-            .options(selectinload(Routine.exercises).selectinload(RoutineExercise.exercise))
-            .all()
+    def get_all_routines(self, gym_id: int | None = None) -> list[Routine]:
+        query = self.db.query(Routine).options(
+            selectinload(Routine.exercises).selectinload(RoutineExercise.exercise)
         )
+        if gym_id is not None:
+            query = query.join(User, Routine.user_id == User.id).filter(User.gym_id == gym_id)
+        return query.all()
 
     def get_by_id(self, routine_id: int) -> Routine | None:
         return (

@@ -4,7 +4,7 @@ SQLAlchemy==2.0.53
 alembic==1.20.1
 Mako==1.4.3
 MarkupSafe==3.0.4
-pyodbc==5.3.0
+psycopg[binary]==3.3.10
 python-dotenv==1.2.4
 python-multipart==0.0.32
 PyJWT==2.15.1

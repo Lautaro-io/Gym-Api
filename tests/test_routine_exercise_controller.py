@@ -15,7 +15,7 @@ def _crear_ejercicio(client, nombre):
     """Crea un ejercicio y devuelve su id (el ejercicio 1 ya viene sembrado)."""
     response = client.post(
         "/exercises",
-        json={"name": nombre, "description": "Ejercicio de prueba", "muscular_group": "pecho"},
+        json={"name": nombre, "description": "Ejercicio de prueba", "muscular_group": "pecho", "primary_muscles": ["pecho"]},
     )
     assert response.status_code == 201
     return response.json()["id"]

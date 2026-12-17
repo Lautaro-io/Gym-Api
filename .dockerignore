@@ -1,0 +1,15 @@
+.venv/
+venv/
+env/
+.git/
+.idea/
+__pycache__/
+**/__pycache__/
+*.pyc
+.env
+media/
+tests/
+*.md
+!README.md
+.pytest_cache/
+.env.*
