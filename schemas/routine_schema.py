@@ -1,5 +1,5 @@
 from datetime import date
-from typing import List, Optional
+from typing import List, Literal, Optional
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -52,6 +52,7 @@ class RoutineDetailResponse(BaseModel):
 # --- Plantillas ---
 
 class TemplateExercise(BaseModel):
+    exercise_id: Optional[int] = None  # None en una plantilla de GymSystem cuyo ejercicio no está en el catálogo
     name: str
     sets: int
     repetitions: str
@@ -65,12 +66,47 @@ class TemplateDay(BaseModel):
 
 
 class RoutineTemplateResponse(BaseModel):
+    """Plantilla de GymSystem (`source="builtin"`, id de texto) o del gimnasio (`source="gym"`, id "gym-<n>")."""
     id: str
+    source: Literal["builtin", "gym"]
+    template_id: Optional[int] = None  # id numérico de una plantilla del gimnasio (para editarla)
     name: str
     description: str
     level: str
     days_per_week: int
     days: List[TemplateDay]
+    editable: bool = False
+    author: Optional[str] = None
+
+
+class TemplateExerciseIn(BaseModel):
+    exercise_id: int = Field(..., gt=0)
+    day: DiaSemanaEnum
+    sets: int = Field(..., ge=1, le=20)
+    repetitions: str = Field(..., min_length=1, max_length=20)
+    rest: int = Field(..., ge=0, le=900)
+
+
+class GymTemplateCreate(BaseModel):
+    name: str = Field(..., min_length=3, max_length=100)
+    description: Optional[str] = Field(None, max_length=255)
+    level: Optional[str] = Field(None, max_length=50)
+    exercises: List[TemplateExerciseIn] = Field(..., min_length=1, max_length=80)
+
+
+class GymTemplateUpdate(BaseModel):
+    """Parcial; `exercises`, si viene, reemplaza la lista entera."""
+    name: Optional[str] = Field(None, min_length=3, max_length=100)
+    description: Optional[str] = Field(None, max_length=255)
+    level: Optional[str] = Field(None, max_length=50)
+    exercises: Optional[List[TemplateExerciseIn]] = Field(None, min_length=1, max_length=80)
+
+
+class TemplateFromRoutine(BaseModel):
+    routine_id: int = Field(..., gt=0)
+    name: str = Field(..., min_length=3, max_length=100)
+    description: Optional[str] = Field(None, max_length=255)
+    level: Optional[str] = Field(None, max_length=50)
 
 
 class RoutineFromTemplate(BaseModel):

@@ -280,8 +280,11 @@ Grupos musculares válidos: `pecho`, `espalda`, `pierna`, `hombro`, `biceps`, `t
 | `GET` | `/routines` | `profesor` / `gym_owner` / `admin` | Rutinas del gimnasio (admin: todas o `?gym_id=`). |
 | `GET` | `/routines/{id}` | Dueño o personal del gimnasio | Detalle de una rutina con sus ejercicios. |
 | `POST` | `/routines` | `profesor` / `gym_owner` | Crea una rutina para un socio de su gimnasio. |
-| `GET` | `/routines/templates` | `profesor` / `gym_owner` | Plantillas listas (`services/routine_templates.py`): full body, torso/pierna, empuje/tirón/piernas, glúteos, hipertrofia. |
-| `POST` | `/routines/from-template` | `profesor` / `gym_owner` | Body `{user_id, template_id, date_generated}`: crea la rutina con todos los ejercicios de la plantilla (los que no estén en el catálogo se saltean). |
+| `GET` | `/routines/templates` | `profesor` / `gym_owner` | Plantillas del gimnasio (primero, `id` "gym-<n>", con `editable` y `author`) y las de GymSystem (`services/routine_templates.py`: full body, torso/pierna, empuje/tirón/piernas, glúteos, hipertrofia). |
+| `POST` | `/routines/templates` | `profesor` / `gym_owner` | Plantilla propia del gimnasio: `name`, `level`, `description` y `exercises` (`exercise_id`, `day`, `sets`, `repetitions`, `rest`). |
+| `POST` | `/routines/templates/from-routine` | `profesor` / `gym_owner` | "Guardar como plantilla": `{routine_id, name}` copia los ejercicios de una rutina del gimnasio. |
+| `GET` / `PATCH` / `DELETE` | `/routines/templates/{id}` | `profesor` / `gym_owner` | Una plantilla del gimnasio. Editar y borrar: el dueño cualquiera, el profesor solo las suyas (`403`). `exercises` en el PATCH reemplaza la lista. |
+| `POST` | `/routines/from-template` | `profesor` / `gym_owner` | Body `{user_id, template_id, date_generated}` (`template_id` de GymSystem o "gym-<n>"): crea la rutina con todos los ejercicios de la plantilla (los que no estén en el catálogo se saltean). |
 | `PATCH` | `/routines/{id}` | `profesor` / `gym_owner` | Actualiza fecha o estado de la rutina. |
 | `DELETE` | `/routines/{id}` | `profesor` / `gym_owner` | Elimina una rutina y sus ejercicios. |
 
