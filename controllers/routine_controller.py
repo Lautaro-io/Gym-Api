@@ -7,12 +7,16 @@ from models import User
 from repositories.exercise_repository import ExerciseRepository
 from repositories.routine_exercise_repository import RoutineExerciseRepository
 from repositories.routine_repository import RoutineRepository
+from repositories.routine_template_repository import RoutineTemplateRepository
 from repositories.sport_profile_repository import SportProfileRepository
 from repositories.user_repository import UserRepository
 from schemas.routine_schema import (
     RoutineCreate,
     RoutineDetailResponse,
+    GymTemplateCreate,
+    GymTemplateUpdate,
     RoutineFromTemplate,
+    TemplateFromRoutine,
     RoutineResponse,
     RoutineTemplateResponse,
     RoutineUpdate,
@@ -47,13 +51,46 @@ def get_routines(
 
 def _templates(db: Session) -> RoutineTemplateService:
     routines = RoutineService(RoutineRepository(db), UserRepository(db), SportProfileRepository(db))
-    return RoutineTemplateService(routines, ExerciseRepository(db), RoutineExerciseRepository(db))
+    return RoutineTemplateService(routines, ExerciseRepository(db), RoutineExerciseRepository(db),
+                                  RoutineTemplateRepository(db))
 
 
 @router.get("/templates", response_model=list[RoutineTemplateResponse])
 def list_templates(current_user: User = Depends(require_profesor), db: Session = Depends(get_db)):
-    """Plantillas de rutina listas para asignar (profesor y dueño)."""
-    return _templates(db).list_templates()
+    """Plantillas del gimnasio (primero) y de GymSystem, listas para asignar (profesor y dueño)."""
+    return _templates(db).list_templates(current_user)
+
+
+@router.post("/templates", response_model=RoutineTemplateResponse, status_code=status.HTTP_201_CREATED)
+def create_template(data: GymTemplateCreate, current_user: User = Depends(require_profesor),
+                    db: Session = Depends(get_db)):
+    """Plantilla propia del gimnasio, armada desde cero (ejercicios por día)."""
+    return _templates(db).create_template(data, current_user)
+
+
+@router.post("/templates/from-routine", response_model=RoutineTemplateResponse, status_code=status.HTTP_201_CREATED)
+def template_from_routine(data: TemplateFromRoutine, current_user: User = Depends(require_profesor),
+                          db: Session = Depends(get_db)):
+    """"Guardar como plantilla": copia los ejercicios de una rutina del gimnasio."""
+    return _templates(db).template_from_routine(data, current_user)
+
+
+@router.get("/templates/{template_id}", response_model=RoutineTemplateResponse)
+def get_template(template_id: int, current_user: User = Depends(require_profesor), db: Session = Depends(get_db)):
+    return _templates(db).get_template(template_id, current_user)
+
+
+@router.patch("/templates/{template_id}", response_model=RoutineTemplateResponse)
+def update_template(template_id: int, data: GymTemplateUpdate, current_user: User = Depends(require_profesor),
+                    db: Session = Depends(get_db)):
+    """El dueño edita cualquier plantilla del gimnasio; el profesor, las suyas. `exercises` reemplaza la lista."""
+    return _templates(db).update_template(template_id, data, current_user)
+
+
+@router.delete("/templates/{template_id}", status_code=status.HTTP_204_NO_CONTENT)
+def delete_template(template_id: int, current_user: User = Depends(require_profesor),
+                    db: Session = Depends(get_db)) -> None:
+    _templates(db).delete_template(template_id, current_user)
 
 
 @router.post("/from-template", response_model=RoutineDetailResponse, status_code=status.HTTP_201_CREATED)

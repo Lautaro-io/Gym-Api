@@ -42,3 +42,8 @@ class ExerciseRepository:
             return {}
         rows = self.db.query(Exercise).filter(Exercise.name.in_(names)).all()
         return {e.name.lower(): e for e in rows}
+
+    def get_by_ids(self, ids: list[int]) -> list[Exercise]:
+        if not ids:
+            return []
+        return self.db.query(Exercise).filter(Exercise.id.in_(ids)).all()
