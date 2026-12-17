@@ -1,3 +1,5 @@
+import os
+
 from fastapi import FastAPI
 from fastapi.staticfiles import StaticFiles
 from starlette.middleware.cors import CORSMiddleware
@@ -36,10 +38,12 @@ app.mount("/media", StaticFiles(directory=MEDIA_ROOT), name="media")
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
+    # ALLOWED_ORIGINS="https://gymsystem.netlify.app,https://otro.dominio" en producción; sin definir: cualquiera
+    allow_origins=[o.strip() for o in os.getenv("ALLOWED_ORIGINS", "*").split(",") if o.strip()],
     allow_credentials=False,
     allow_methods=["*"],
     allow_headers=["*"],
+    expose_headers=["X-Total-Count"],
 )
 
 

@@ -28,6 +28,11 @@ class UserService:
     def get_all_users(self, current_user: User, gym_id: int | None = None) -> list[User]:
         return self.user_repository.get_all(gym_filter(current_user, gym_id))
 
+    def search_users(self, current_user: User, gym_id: int | None = None, rol: RolEnum | None = None,
+                     state: UserStateEnum | None = None, q: str | None = None,
+                     limit: int | None = None, offset: int = 0) -> tuple[list[User], int]:
+        return self.user_repository.search(gym_filter(current_user, gym_id), rol, state, q, limit, offset)
+
     # --- Altas ---
 
     def create_gym_user(self, current_user: User, data: UserStaffCreate) -> User:

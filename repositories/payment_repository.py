@@ -1,3 +1,5 @@
+import datetime
+
 from sqlalchemy.orm import Session
 
 from models import Payment, User
@@ -14,10 +16,25 @@ class PaymentRepository:
         return payment
 
     def get_all_payments(self, gym_id: int | None = None) -> list[Payment]:
+        return self.search(gym_id)[0]
+
+    def search(self, gym_id: int | None = None, desde: datetime.date | None = None, hasta: datetime.date | None = None,
+               user_id: int | None = None, limit: int | None = None, offset: int = 0) -> tuple[list[Payment], int]:
+        """Pagos filtrados por fecha de pago (`desde`/`hasta` inclusive), más nuevos primero."""
         query = self.db.query(Payment)
         if gym_id is not None:
             query = query.join(User, Payment.user_id == User.id).filter(User.gym_id == gym_id)
-        return query.all()
+        if desde is not None:
+            query = query.filter(Payment.payment_date >= datetime.datetime.combine(desde, datetime.time.min))
+        if hasta is not None:
+            query = query.filter(Payment.payment_date < datetime.datetime.combine(hasta + datetime.timedelta(days=1), datetime.time.min))
+        if user_id is not None:
+            query = query.filter(Payment.user_id == user_id)
+        total = query.count()
+        query = query.order_by(Payment.payment_date.desc(), Payment.id.desc()).offset(offset)
+        if limit is not None:
+            query = query.limit(limit)
+        return query.all(), total
 
     def get_by_id(self, payment_id: int) -> Payment | None:
         return self.db.query(Payment).filter(Payment.id == payment_id).first()

@@ -1,9 +1,10 @@
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Query, Response
 from sqlalchemy.orm import Session
 from starlette import status
 
 from db import get_db
 from models import User
+from models.enums import RolEnum, UserStateEnum
 from repositories.user_repository import UserRepository
 from schemas.user_schema import UserResponse, UserRolUpdate, UserStaffCreate, UserUpdate
 from security.jwt_service import get_current_user, get_current_user_allow_unpaid
@@ -33,10 +34,19 @@ def create_user(data: UserStaffCreate, current_user: User = Depends(require_gym_
 
 
 @router.get("", response_model=list[UserResponse])
-def get_users(gym_id: int | None = None, current_user: User = Depends(require_staff),
+def get_users(response: Response, gym_id: int | None = None, rol: RolEnum | None = None,
+              state: UserStateEnum | None = None, q: str | None = Query(None, max_length=100),
+              limit: int | None = Query(None, ge=1, le=200), offset: int = Query(0, ge=0),
+              current_user: User = Depends(require_staff),
               db: Session = Depends(get_db)) -> list[UserResponse]:
-    """Personal: usuarios de su gimnasio. Admin: todos, o los de `?gym_id=`."""
-    return UserService(UserRepository(db)).get_all_users(current_user, gym_id)
+    """Personal: usuarios de su gimnasio. Admin: todos, o los de `?gym_id=`.
+
+    Filtros opcionales `rol`, `state` y `q` (nombre, apellido, email o DNI); `limit`/`offset` paginan
+    y el header `X-Total-Count` trae el total sin paginar.
+    """
+    users, total = UserService(UserRepository(db)).search_users(current_user, gym_id, rol, state, q, limit, offset)
+    response.headers["X-Total-Count"] = str(total)
+    return users
 
 
 @router.get("/{id}", response_model=UserResponse)

@@ -3,7 +3,7 @@ def test_create_exercise(client):
     payload = {
         "name": "Sentadilla libre",
         "description": "Sentadilla profunda con barra",
-        "muscular_group": "pierna",
+        "muscular_group": "pierna", "primary_muscles": ["cuadriceps"],
     }
 
     # 2. Hacemos la petición POST al endpoint
@@ -30,7 +30,7 @@ def test_create_exercise_duplicate_name(client):
     payload = {
         "name": "Press de banca",
         "description": "Intento de ejercicio repetido",
-        "muscular_group": "pecho",
+        "muscular_group": "pecho", "primary_muscles": ["pecho"],
     }
 
     # 2. Hacemos la petición POST al endpoint
@@ -94,5 +94,5 @@ def test_update_exercise_gym_owner_forbidden(client):
 
 
 def test_create_exercise_gym_owner(client):
-    response = client.post("/exercises", json={"name": "Remo con barra", "muscular_group": "espalda"})
+    response = client.post("/exercises", json={"name": "Remo con barra", "muscular_group": "espalda", "primary_muscles": ["dorsales"]})
     assert response.status_code == 201

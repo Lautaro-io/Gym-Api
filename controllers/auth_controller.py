@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, BackgroundTasks, Depends
 from fastapi.security import OAuth2PasswordRequestForm
 from sqlalchemy.orm import Session
 from starlette import status
@@ -8,7 +8,9 @@ from models import User
 from repositories.gym_repository import GymRepository
 from repositories.user_repository import UserRepository
 from schemas.user_schema import (
+    ForgotPasswordRequest,
     RefreshRequest,
+    ResetPasswordRequest,
     TokenResponse,
     UserPasswordUpdate,
     UserRegister,
@@ -16,6 +18,7 @@ from schemas.user_schema import (
 )
 from security.jwt_service import get_current_user
 from services.auth_service import AuthService
+from services.mail_service import send_mail
 
 router = APIRouter(prefix="/auth", tags=["Auth"])
 
@@ -46,3 +49,28 @@ def login(form_data: OAuth2PasswordRequestForm = Depends(), db: Session = Depend
 def refresh(data: RefreshRequest, db: Session = Depends(get_db)):
     """Canjea el refresh token por un par nuevo. El front lo llama cuando el access da 401."""
     return _service(db).refresh(data.refresh_token)
+
+
+RESET_SENT = {"detail": "Si el email está registrado, te mandamos un link para restablecer la contraseña."}
+
+
+@router.post("/forgot-password", status_code=status.HTTP_202_ACCEPTED)
+def forgot_password(data: ForgotPasswordRequest, background: BackgroundTasks, db: Session = Depends(get_db)):
+    """Manda un link (vence en 30 minutos) para elegir una contraseña nueva. Responde igual exista o no el email."""
+    found = _service(db).password_reset_link(data.email)
+    if found:
+        user, link = found
+        text = (f"Hola {user.name},\n\nPara elegir una contraseña nueva en GymSystem entrá a este link:\n{link}\n\n"
+                "Vence en 30 minutos y sirve una sola vez. Si no lo pediste, ignorá este mail.")
+        html = (f"<p>Hola {user.name},</p><p>Para elegir una contraseña nueva en GymSystem entrá a este link:</p>"
+                f'<p><a href="{link}">Restablecer mi contraseña</a></p>'
+                "<p>Vence en 30 minutos y sirve una sola vez. Si no lo pediste, ignorá este mail.</p>")
+        background.add_task(send_mail, user.email, "Restablecer tu contraseña de GymSystem", text, html)
+    return RESET_SENT
+
+
+@router.post("/reset-password", status_code=status.HTTP_200_OK)
+def reset_password(data: ResetPasswordRequest, db: Session = Depends(get_db)):
+    """Cambia la contraseña con el token del mail. El link deja de servir después de usarlo."""
+    _service(db).reset_password(data.token, data.new_password)
+    return {"detail": "Contraseña actualizada. Ya podés ingresar."}

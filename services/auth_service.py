@@ -1,3 +1,5 @@
+import os
+
 from fastapi import HTTPException
 from starlette import status
 
@@ -8,9 +10,12 @@ from repositories.user_repository import UserRepository
 from schemas.user_schema import UserCreate, UserRegister
 from security.jwt_service import (
     REFRESH_TOKEN_TYPE,
+    create_reset_token,
     create_token_pair,
+    decode_reset_token,
     decode_token,
     ensure_can_access,
+    password_fingerprint,
 )
 from services.password_service import hash_password, verify_password
 
@@ -67,6 +72,28 @@ class AuthService:
         user.hashed_password = hash_password(new_password)
         self.user_repository.update(user)
         return user
+
+    # --- Olvidé mi contraseña ---
+
+    def password_reset_link(self, email: str) -> tuple[User, str] | None:
+        """El link para restablecer, o None si el email no existe o la cuenta está dada de baja.
+
+        El controller responde igual en ambos casos, para no revelar qué emails existen.
+        """
+        user = self.user_repository.get_by_email(email)
+        if not user or user.state == UserStateEnum.INACTIVO:
+            return None
+        token = create_reset_token(user.id, user.hashed_password)
+        frontend = os.getenv("FRONTEND_URL", "http://localhost:5173").rstrip("/")
+        return user, f"{frontend}/restablecer?token={token}"
+
+    def reset_password(self, token: str, new_password: str) -> User:
+        user_id, fingerprint = decode_reset_token(token)
+        user = self.user_repository.get_by_id(user_id)
+        if not user or password_fingerprint(user.hashed_password) != fingerprint:
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="El link es inválido o venció")
+        user.hashed_password = hash_password(new_password)
+        return self.user_repository.update(user)
 
     def login(self, email: str, password: str) -> dict:
         user = self.user_repository.get_by_email(email)

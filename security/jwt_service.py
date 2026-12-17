@@ -1,3 +1,4 @@
+import hashlib
 import os
 from datetime import datetime, timezone, timedelta
 
@@ -28,6 +29,8 @@ REFRESH_TOKEN_EXPIRE_DAYS = int(os.getenv("REFRESH_TOKEN_EXPIRE_DAYS", 7))
 
 ACCESS_TOKEN_TYPE = "access"
 REFRESH_TOKEN_TYPE = "refresh"
+RESET_TOKEN_TYPE = "reset"
+RESET_TOKEN_EXPIRE_MINUTES = int(os.getenv("RESET_TOKEN_EXPIRE_MINUTES", 30))
 
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/auth/login")
 
@@ -55,6 +58,28 @@ def create_token_pair(user_id: int) -> dict:
         "token_type": "bearer",
         "expires_in": ACCESS_TOKEN_EXPIRE_MINUTES * 60,
     }
+
+
+def password_fingerprint(hashed_password: str) -> str:
+    """Huella corta del hash actual: cambia al cambiar la contraseña, así el link de reset sirve una vez."""
+    return hashlib.sha256(hashed_password.encode()).hexdigest()[:16]
+
+
+def create_reset_token(user_id: int, hashed_password: str) -> str:
+    return _encode({"sub": str(user_id), "pwh": password_fingerprint(hashed_password)},
+                   RESET_TOKEN_TYPE, timedelta(minutes=RESET_TOKEN_EXPIRE_MINUTES))
+
+
+def decode_reset_token(token: str) -> tuple[int, str]:
+    """Devuelve (user_id, huella). Cualquier problema → 400 con un mensaje único."""
+    invalid = HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="El link es inválido o venció")
+    try:
+        payload = jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM])
+        if payload.get("type") != RESET_TOKEN_TYPE:
+            raise invalid
+        return int(payload["sub"]), str(payload["pwh"])
+    except (jwt.PyJWTError, KeyError, TypeError, ValueError):
+        raise invalid
 
 
 def decode_token(token: str, expected_type: str) -> int:

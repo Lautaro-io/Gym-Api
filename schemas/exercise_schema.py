@@ -64,15 +64,23 @@ class _MediaFields(BaseModel):
 
 
 class ExerciseCreate(_MediaFields):
-    name: str = Field(..., min_length=1, max_length=100)
+    name: str = Field(..., min_length=3, max_length=100)
     description: Optional[str] = Field(None, max_length=255)
     muscular_group: GrupoMuscularEnum
-    primary_muscles: list[MusculoEnum] = Field(default_factory=list, max_length=6)
+    primary_muscles: list[MusculoEnum] = Field(..., min_length=1, max_length=6)
     secondary_muscles: list[MusculoEnum] = Field(default_factory=list, max_length=8)
+
+    @field_validator("name")
+    @classmethod
+    def _name_trim(cls, v: str) -> str:
+        v = v.strip()
+        if len(v) < 3:
+            raise ValueError("El nombre necesita al menos 3 letras")
+        return v
 
 
 class ExerciseUpdate(_MediaFields):
-    name: Optional[str] = Field(None, min_length=1, max_length=100)
+    name: Optional[str] = Field(None, min_length=3, max_length=100)
     description: Optional[str] = Field(None, max_length=255)
     muscular_group: Optional[GrupoMuscularEnum] = None
     primary_muscles: Optional[list[MusculoEnum]] = Field(None, max_length=6)

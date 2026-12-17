@@ -29,12 +29,12 @@ def test_video_vacio_lo_borra(client, auth_admin):
 
 
 def test_crear_con_imagen_externa(client):
-    payload = {"name": "Remo", "muscular_group": "espalda", "image_url": "https://cdn.ejemplo.com/remo.jpg"}
+    payload = {"name": "Remo", "muscular_group": "espalda", "primary_muscles": ["dorsales"], "image_url": "https://cdn.ejemplo.com/remo.jpg"}
     assert client.post("/exercises", json=payload).json()["image_url"] == "https://cdn.ejemplo.com/remo.jpg"
 
 
 def test_imagen_con_esquema_invalido(client):
-    payload = {"name": "Remo", "muscular_group": "espalda", "image_url": "javascript:alert(1)"}
+    payload = {"name": "Remo", "muscular_group": "espalda", "primary_muscles": ["dorsales"], "image_url": "javascript:alert(1)"}
     assert client.post("/exercises", json=payload).status_code == 422
 
 

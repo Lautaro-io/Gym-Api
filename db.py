@@ -10,7 +10,8 @@ DATABASE_URL = os.getenv("DATABASE_URL")
 if not DATABASE_URL:
     raise ValueError("No DATABASE_URL set in environment")
 
-engine = create_engine(DATABASE_URL, echo=False)
+# pre_ping: Azure SQL (y cualquier base en la nube) corta conexiones ociosas; recycle las renueva cada 30 min.
+engine = create_engine(DATABASE_URL, echo=False, pool_pre_ping=True, pool_recycle=1800)
 
 SessionLocal = sessionmaker(
     autocommit=False,

@@ -34,6 +34,10 @@ class PaymentService:
     def get_all_payments(self, current_user: User, gym_id: int | None = None) -> list[Payment]:
         return self.payment_repository.get_all_payments(gym_filter(current_user, gym_id))
 
+    def search_payments(self, current_user: User, gym_id: int | None = None, desde=None, hasta=None,
+                        user_id: int | None = None, limit: int | None = None, offset: int = 0) -> tuple[list[Payment], int]:
+        return self.payment_repository.search(gym_filter(current_user, gym_id), desde, hasta, user_id, limit, offset)
+
     def get_payment_by_user(self, user_id: int) -> list[Payment]:
         self._get_user_in_scope(user_id, None)
         return self.payment_repository.get_by_user(user_id)

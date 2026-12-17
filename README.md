@@ -194,6 +194,8 @@ curl -X POST http://127.0.0.1:8000/signup/trial \
 | `POST` | `/auth/login` | Público | Form OAuth2 (`username=<email>`, `password=<clave>`). Devuelve access + refresh. |
 | `POST` | `/auth/refresh` | Público (refresh token) | Body `{"refresh_token": "..."}`. Devuelve un par nuevo. |
 | `PATCH` | `/auth/password` | Autenticado | Cambia la contraseña propia (`old_password` y `new_password`). |
+| `POST` | `/auth/forgot-password` | Público | Body `{"email"}`. Manda un link para restablecer (vence en 30 min, sirve una vez). Responde `202` igual exista o no el email. |
+| `POST` | `/auth/reset-password` | Público | Body `{"token", "new_password"}` con el token del link. Link vencido o usado → `400`. |
 
 ### Gimnasios
 
@@ -218,7 +220,7 @@ curl -X POST http://127.0.0.1:8000/signup/trial \
 | `GET` | `/users/me` | Autenticado | Datos del usuario logueado (incluye `gym_id`). |
 | `PATCH` | `/users/me` | Autenticado | Edita los propios datos (`email`, `name`, `lastname`, `dni`, `phone`). |
 | `POST` | `/users` | `gym_owner` | Alta de `profesor` (habilitado) o `cliente` (pendiente) en su gimnasio. |
-| `GET` | `/users` | `profesor` / `gym_owner` / `admin` | Usuarios del gimnasio propio. El admin ve todos o `?gym_id=`. |
+| `GET` | `/users` | `profesor` / `gym_owner` / `admin` | Usuarios del gimnasio propio. El admin ve todos o `?gym_id=`. Filtros `rol`, `state`, `q` (nombre, email o DNI); `limit`/`offset` paginan y el header `X-Total-Count` trae el total. |
 | `GET` | `/users/{id}` | `profesor` / `gym_owner` / `admin` | Detalle (otro gimnasio → `404`). |
 | `PATCH` | `/users/{id}` | `gym_owner` / `admin` | `gym_owner`: profesores y clientes de su gimnasio. `admin`: cuentas `gym_owner`. |
 | `PATCH` | `/users/{id}/habilitar` | `gym_owner` / `admin` | Habilita (o reactiva) al usuario. |
@@ -298,7 +300,7 @@ Campos de un ejercicio de rutina:
 | `GET` | `/payment/me` | Autenticado | Historial de pagos del usuario logueado. |
 | `GET` | `/payment/me/status` | Autenticado | Estado de la membresía propia (`vigente`, `expiration_date`, `dias_restantes`). |
 | `GET` | `/payment/{user_id}/status` | `gym_owner` / `admin` | Estado de la membresía de un socio. |
-| `GET` | `/payment` | `gym_owner` / `admin` | Pagos del gimnasio (admin: todos o `?gym_id=`). |
+| `GET` | `/payment` | `gym_owner` / `admin` | Pagos del gimnasio (admin: todos o `?gym_id=`), más nuevos primero. Filtros `desde`/`hasta` (fecha de pago, `YYYY-MM-DD`) y `user_id`; `limit`/`offset` + `X-Total-Count`. |
 | `GET` | `/payment/{id}` | `gym_owner` / `admin` | Detalle de un pago. |
 | `POST` | `/payment` | `gym_owner` | Registra un pago para un socio de su gimnasio. |
 | `DELETE` | `/payment/{id}` | `gym_owner` | Elimina un pago. |
@@ -443,6 +445,28 @@ GymApi/
 ```
 
 Arquitectura en capas: `controllers → services → repositories → models`. Los schemas se usan en services y controllers; los repositories solo trabajan con entidades ORM.
+
+## Deploy (Render + Azure SQL)
+
+La API corre en Docker (`Dockerfile`, con el driver ODBC 18) y `render.yaml` describe el servicio.
+
+1. **Base (Azure SQL, oferta gratis):** en el portal de Azure crear un *SQL Database* eligiendo la oferta gratuita
+   (*Apply free offer*), autenticación SQL (usuario y clave) y, en *Networking*, permitir servicios de Azure y la IP
+   desde la que vas a migrar. La cadena queda:
+   `mssql+pyodbc://<usuario>:<clave>@<servidor>.database.windows.net:1433/<base>?driver=ODBC+Driver+18+for+SQL+Server&Encrypt=yes&TrustServerCertificate=no&LoginTimeout=60`
+   (la clave con caracteres especiales va codificada: `@` → `%40`). La base gratis se pausa sola: el primer
+   request después de un rato tarda hasta un minuto en despertarla.
+2. **Render:** New → Blueprint → este repo. Cargar `DATABASE_URL`, `ALLOWED_ORIGINS` y `FRONTEND_URL` (la URL de
+   Netlify) y, para los mails, `SMTP_*` y `MAIL_FROM`. `SECRET_KEY` la genera Render. Cada deploy corre
+   `alembic upgrade head` antes de levantar la API.
+3. **Datos iniciales:** desde tu máquina, con `DATABASE_URL` apuntando a Azure: `python seed_admin.py` (admin) y
+   `python seed_exercises.py` + `python seed_exercise_muscles.py` (catálogo). No correr los seeds de demo en producción.
+4. **Mails:** Resend (gratis hasta 3.000 por mes) con un dominio verificado: `SMTP_HOST=smtp.resend.com`,
+   `SMTP_USER=resend`, `SMTP_PASSWORD=<API key>`. Sin `SMTP_HOST` el link se escribe en el log.
+
+Limitaciones del plan gratis de Render: el servicio se duerme a los 15 minutos sin uso (la primera visita tarda ~50 s)
+y el disco se borra en cada deploy, así que las imágenes subidas a ejercicios (`/media`) se pierden: para eso hace
+falta un almacenamiento externo (`services/media_storage.py` es el único lugar a cambiar).
 
 ## Notas técnicas
 

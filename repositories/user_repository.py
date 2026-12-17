@@ -1,5 +1,8 @@
+from sqlalchemy import or_
 from sqlalchemy.orm import Session
+
 from models import User
+from models.enums import RolEnum, UserStateEnum
 
 
 class UserRepository:
@@ -22,10 +25,27 @@ class UserRepository:
 
 
     def get_all(self, gym_id: int | None = None) -> list[User]:
+        return self.search(gym_id)[0]
+
+    def search(self, gym_id: int | None = None, rol: RolEnum | None = None, state: UserStateEnum | None = None,
+               q: str | None = None, limit: int | None = None, offset: int = 0) -> tuple[list[User], int]:
+        """Usuarios filtrados, más nuevos primero. Devuelve (página, total sin paginar)."""
         query = self.db.query(User)
         if gym_id is not None:
             query = query.filter(User.gym_id == gym_id)
-        return query.all()
+        if rol is not None:
+            query = query.filter(User.rol == rol)
+        if state is not None:
+            query = query.filter(User.state == state)
+        if q:
+            like = f"%{q.strip()}%"
+            query = query.filter(or_(User.name.ilike(like), User.lastname.ilike(like),
+                                     User.email.ilike(like), User.dni.ilike(like)))
+        total = query.count()
+        query = query.order_by(User.id.desc()).offset(offset)
+        if limit is not None:
+            query = query.limit(limit)
+        return query.all(), total
 
     def update(self, user: User) -> User:
         self.db.commit()

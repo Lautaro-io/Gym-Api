@@ -1,3 +1,5 @@
+from datetime import datetime, timezone
+
 from sqlalchemy import Column, Integer, Numeric, DateTime, ForeignKey, Enum
 from sqlalchemy.orm import relationship
 from sqlalchemy.sql import func
@@ -15,7 +17,8 @@ class Payment(Base):
     amount = Column(Numeric(10, 2), nullable=False)
     payment_method = Column(Enum(MetodoPagoEnum), nullable=False)
 
-    payment_date = Column(DateTime(timezone=True), server_default=func.now())
+    # Python pone la hora en UTC: el server_default de SQL Server (GETDATE) es hora local marcada como UTC
+    payment_date = Column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc), server_default=func.now())
     expiration_date = Column(DateTime(timezone=True), nullable=False)
 
     user = relationship("User", back_populates="payments")

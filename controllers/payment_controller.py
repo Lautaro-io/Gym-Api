@@ -1,4 +1,6 @@
-from fastapi import APIRouter, Depends
+import datetime
+
+from fastapi import APIRouter, Depends, Query, Response
 from sqlalchemy.orm import Session
 from starlette import status
 
@@ -25,10 +27,18 @@ def create_payment(payment_data: PaymentCreate, current_user: User = Depends(req
 
 
 @router.get("", response_model=list[PaymentResponse], status_code=status.HTTP_200_OK)
-def get_all_payments(gym_id: int | None = None, current_user: User = Depends(require_gym_owner_or_admin),
-                     db: Session = Depends(get_db)):
-    """gym_owner: pagos de su gimnasio. Admin: todos, o los de `?gym_id=`."""
-    return _service(db).get_all_payments(current_user, gym_id)
+def get_all_payments(response: Response, gym_id: int | None = None, desde: datetime.date | None = None,
+                     hasta: datetime.date | None = None, user_id: int | None = None,
+                     limit: int | None = Query(None, ge=1, le=500), offset: int = Query(0, ge=0),
+                     current_user: User = Depends(require_gym_owner_or_admin), db: Session = Depends(get_db)):
+    """gym_owner: pagos de su gimnasio. Admin: todos, o los de `?gym_id=`.
+
+    Filtros opcionales: `desde`/`hasta` (fecha de pago, inclusive) y `user_id`. `limit`/`offset` paginan
+    y el header `X-Total-Count` trae el total sin paginar.
+    """
+    payments, total = _service(db).search_payments(current_user, gym_id, desde, hasta, user_id, limit, offset)
+    response.headers["X-Total-Count"] = str(total)
+    return payments
 
 
 @router.get("/me", response_model=list[PaymentResponse], status_code=status.HTTP_200_OK)
