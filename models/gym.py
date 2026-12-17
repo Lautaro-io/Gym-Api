@@ -18,7 +18,7 @@ class Gym(Base):
     created_at = Column(DateTime(timezone=True), server_default=func.now())
 
     # Suscripción a la plataforma. server_default usa el NAME (como todos los enums en la BD).
-    plan_status = Column(Enum(PlanStatusEnum, length=20), nullable=False,
+    plan_status = Column(Enum(PlanStatusEnum, native_enum=False, length=20), nullable=False,
                          default=PlanStatusEnum.ACTIVE, server_default="ACTIVE")
     trial_ends_at = Column(DateTime(timezone=True), nullable=True)
 

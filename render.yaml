@@ -9,7 +9,7 @@ services:
     healthCheckPath: /
     envVars:
       - key: DATABASE_URL
-        sync: false   # Azure SQL: ver README, sección Deploy
+        sync: false   # Neon (PostgreSQL): ver README, sección Deploy
       - key: SECRET_KEY
         generateValue: true
       - key: ALGORITHM

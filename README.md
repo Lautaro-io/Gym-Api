@@ -2,7 +2,7 @@
 
 API REST multi-gimnasio: una plataforma que aloja varios gimnasios, cada uno con sus socios, roles, perfiles deportivos, ejercicios, rutinas y pagos.
 
-Backend construido con **FastAPI + SQLAlchemy 2** sobre **SQL Server**, con autenticación **JWT** y autorización por roles.
+Backend construido con **FastAPI + SQLAlchemy 2** sobre **PostgreSQL**, con autenticación **JWT** y autorización por roles.
 
 ## Características
 
@@ -25,14 +25,14 @@ Backend construido con **FastAPI + SQLAlchemy 2** sobre **SQL Server**, con aute
 | Python | 3.14 |
 | FastAPI | 0.141.1 |
 | SQLAlchemy | 2.0.53 |
-| SQL Server | vía `pyodbc` + ODBC Driver 18 |
+| PostgreSQL | vía `psycopg` 3 (Neon en producción) |
 | Pydantic | v2 |
 | Autenticación | JWT (`PyJWT`) + hash de contraseñas (`pwdlib`/Argon2) |
 
 ## Requisitos
 
 - Python 3.14.
-- SQL Server accesible (local o remoto) con el **ODBC Driver 18 for SQL Server** instalado.
+- PostgreSQL 17 (local para desarrollo; [Neon](https://neon.tech) en producción).
 - Git.
 
 ## Instalación
@@ -77,19 +77,20 @@ cp .env.example .env
 Contenido esperado de `.env`:
 
 ```env
-DATABASE_URL="mssql+pyodbc://@localhost\SQLEXPRESS/gym_api?driver=ODBC+Driver+18+for+SQL+Server&trusted_connection=yes&TrustServerCertificate=yes"
+DATABASE_URL="postgresql+psycopg://postgres:<clave>@localhost:5432/gym_api"
 SECRET_KEY="cambia-esta-clave-por-una-segura"
 ALGORITHM="HS256"
 ACCESS_TOKEN_EXPIRE_MINUTES=30
 REFRESH_TOKEN_EXPIRE_DAYS=7
 ```
 
-- `DATABASE_URL`: cadena de conexión de SQLAlchemy a SQL Server.
+- `DATABASE_URL`: cadena de conexión de SQLAlchemy a PostgreSQL (driver `psycopg`).
+- Las variables de producción (CORS, mails, media) están comentadas en `.env.example`.
 - `SECRET_KEY`: clave usada para firmar los JWT (usar una clave segura en producción).
 
 ## Base de datos
 
-1. Crear una base de datos vacía en SQL Server (por ejemplo `gym_api`).
+1. Crear una base vacía en PostgreSQL: `psql -U postgres -c "create database gym_api;"`.
 2. Apuntar `DATABASE_URL` a esa base.
 3. Aplicar las migraciones:
 
@@ -117,9 +118,13 @@ Comandos habituales:
 .\.venv\Scripts\alembic.exe downgrade -1
 ```
 
-Revisar siempre el archivo generado en `alembic/versions/` antes de aplicarlo: el autogenerate puede incluir drift conocido del esquema actual (`user.active`, `sport_profile.created_at` y la representación del enum `user.state`) que no debe aplicarse.
+Revisar siempre el archivo generado en `alembic/versions/` antes de aplicarlo.
 
-> La base existente se marcó con `alembic stamp head` para tomarla como punto de partida (baseline vacío). Para una base nueva creada con `create_all`, ejecutar `alembic stamp head` una vez.
+- La cadena arranca en `0001_postgres` (el esquema completo). Las migraciones de la etapa SQL Server quedaron en
+  `alembic/legacy_mssql/` solo como historial: Alembic no las lee.
+- Los enums se guardan como texto (`native_enum=False`) con el **NAME** del miembro (`GYM_OWNER`, `PECHO`): agregar
+  un valor nuevo no necesita migración, salvo que supere el largo de la columna.
+- `scripts/copy_mssql_to_postgres.py` copió los datos de la base vieja de SQL Server (uso único; requiere `pyodbc`).
 
 
 ## Ejecución
@@ -412,7 +417,7 @@ Ejercicios creados: 47 | saltados (ya existían): 0
 
 ## Tests
 
-Los tests usan `TestClient` con una base **SQLite en memoria**, así que no necesitan SQL Server ni un `.env` válido: `tests/conftest.py` configura las variables de entorno y crea las tablas antes de cada test.
+Los tests usan `TestClient` con una base **SQLite en memoria**, así que no necesitan PostgreSQL ni un `.env` válido: `tests/conftest.py` configura las variables de entorno y crea las tablas antes de cada test.
 
 ```powershell
 # Toda la suite
@@ -446,20 +451,19 @@ GymApi/
 
 Arquitectura en capas: `controllers → services → repositories → models`. Los schemas se usan en services y controllers; los repositories solo trabajan con entidades ORM.
 
-## Deploy (Render + Azure SQL)
+## Deploy (Render + Neon)
 
-La API corre en Docker (`Dockerfile`, con el driver ODBC 18) y `render.yaml` describe el servicio.
+La API corre en Docker (`Dockerfile`) y `render.yaml` describe el servicio.
 
-1. **Base (Azure SQL, oferta gratis):** en el portal de Azure crear un *SQL Database* eligiendo la oferta gratuita
-   (*Apply free offer*), autenticación SQL (usuario y clave) y, en *Networking*, permitir servicios de Azure y la IP
-   desde la que vas a migrar. La cadena queda:
-   `mssql+pyodbc://<usuario>:<clave>@<servidor>.database.windows.net:1433/<base>?driver=ODBC+Driver+18+for+SQL+Server&Encrypt=yes&TrustServerCertificate=no&LoginTimeout=60`
-   (la clave con caracteres especiales va codificada: `@` → `%40`). La base gratis se pausa sola: el primer
-   request después de un rato tarda hasta un minuto en despertarla.
+1. **Base (Neon, gratis y sin tarjeta):** en neon.tech, *Sign up* con GitHub → *New project* (PostgreSQL 17,
+   región AWS São Paulo o la más cercana). En *Connection details* copiar la cadena y cambiarle el prefijo
+   `postgresql://` por `postgresql+psycopg://`:
+   `postgresql+psycopg://<usuario>:<clave>@<host>.neon.tech/neondb?sslmode=require`
+   La base gratis se suspende sin uso y se despierta sola en el primer request (tarda un segundo).
 2. **Render:** New → Blueprint → este repo. Cargar `DATABASE_URL`, `ALLOWED_ORIGINS` y `FRONTEND_URL` (la URL de
    Netlify) y, para los mails, `SMTP_*` y `MAIL_FROM`. `SECRET_KEY` la genera Render. Cada deploy corre
    `alembic upgrade head` antes de levantar la API.
-3. **Datos iniciales:** desde tu máquina, con `DATABASE_URL` apuntando a Azure: `python seed_admin.py` (admin) y
+3. **Datos iniciales:** desde tu máquina, con `DATABASE_URL` apuntando a Neon (y `alembic upgrade head` hecho): `python seed_admin.py` (admin) y
    `python seed_exercises.py` + `python seed_exercise_muscles.py` (catálogo). No correr los seeds de demo en producción.
 4. **Mails:** Resend (gratis hasta 3.000 por mes) con un dominio verificado: `SMTP_HOST=smtp.resend.com`,
    `SMTP_USER=resend`, `SMTP_PASSWORD=<API key>`. Sin `SMTP_HOST` el link se escribe en el log.
@@ -475,4 +479,4 @@ falta un almacenamiento externo (`services/media_storage.py` es el único lugar 
 - **Baja de usuarios**: `DELETE /users/{id}` no elimina el registro; lo pasa a `inactivo` para conservar pagos y rutinas. Se puede reactivar con `PATCH /users/{id}/habilitar`.
 - **Sin migraciones manuales**: los cambios de esquema se versionan con Alembic (`alembic/versions/`). `create_all` solo crea tablas faltantes; para bases existentes usar `alembic stamp head`.
 - **CORS**: habilitado para todos los orígenes (configuración de desarrollo).
-- **Tests**: `pytest` sobre SQLite en memoria (ver [Tests](#tests)); no requieren SQL Server.
+- **Tests**: `pytest` sobre SQLite en memoria (ver [Tests](#tests)); no requieren PostgreSQL.
