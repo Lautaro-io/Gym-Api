@@ -10,7 +10,7 @@ from repositories.payment_repository import PaymentRepository
 from repositories.user_repository import UserRepository
 from schemas.payment_schema import MembershipStatusResponse, PaymentCreate, PaymentResponse
 from security.jwt_service import get_current_user
-from security.permissions import require_gym_owner, require_gym_owner_or_admin
+from security.permissions import require_gym_owner
 from services.payment_service import PaymentService
 
 router = APIRouter(tags=["Payment"], prefix="/payment")
@@ -30,8 +30,8 @@ def create_payment(payment_data: PaymentCreate, current_user: User = Depends(req
 def get_all_payments(response: Response, gym_id: int | None = None, desde: datetime.date | None = None,
                      hasta: datetime.date | None = None, user_id: int | None = None,
                      limit: int | None = Query(None, ge=1, le=500), offset: int = Query(0, ge=0),
-                     current_user: User = Depends(require_gym_owner_or_admin), db: Session = Depends(get_db)):
-    """gym_owner: pagos de su gimnasio. Admin: todos, o los de `?gym_id=`.
+                     current_user: User = Depends(require_gym_owner), db: Session = Depends(get_db)):
+    """Pagos de cuotas del gimnasio del gym_owner (el admin de plataforma no ve los cobros de los gimnasios).
 
     Filtros opcionales: `desde`/`hasta` (fecha de pago, inclusive) y `user_id`. `limit`/`offset` paginan
     y el header `X-Total-Count` trae el total sin paginar.
@@ -53,14 +53,14 @@ def get_my_membership_status(current_user: User = Depends(get_current_user),
 
 
 @router.get("/{id}/status", response_model=MembershipStatusResponse, status_code=status.HTTP_200_OK)
-def get_user_membership_status(id: int, current_user: User = Depends(require_gym_owner_or_admin),
+def get_user_membership_status(id: int, current_user: User = Depends(require_gym_owner),
                                db: Session = Depends(get_db)) -> MembershipStatusResponse:
     """`id` es el id del usuario (socio), no del pago."""
     return _service(db).get_membership_status(id, current_user)
 
 
 @router.get("/{id}", response_model=PaymentResponse, status_code=status.HTTP_200_OK)
-def get_payment_by_id(id: int, current_user: User = Depends(require_gym_owner_or_admin),
+def get_payment_by_id(id: int, current_user: User = Depends(require_gym_owner),
                       db: Session = Depends(get_db)):
     return _service(db).get_payment(id, current_user)
 

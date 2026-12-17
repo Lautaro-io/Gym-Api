@@ -3,9 +3,10 @@ from fastapi import HTTPException
 from models import User
 from models.enums import RolEnum, UserStateEnum
 from repositories.user_repository import UserRepository
-from schemas.user_schema import UserRolUpdate, UserStaffCreate, UserUpdate
+from schemas.user_schema import UserPasswordReset, UserRolUpdate, UserStaffCreate, UserUpdate
+from services.password_service import hash_password
 from services.auth_service import build_user, ensure_unique_user_data
-from services.scope import ensure_same_gym, gym_filter, is_platform_admin
+from services.scope import ADMIN_VISIBLE_ROLES, ensure_same_gym, gym_filter, is_platform_admin
 
 # Roles que el gym_owner puede asignar / administrar dentro de su gimnasio.
 GYM_MANAGED_ROLES = (RolEnum.PROFESOR, RolEnum.CLIENTE)
@@ -31,7 +32,13 @@ class UserService:
     def search_users(self, current_user: User, gym_id: int | None = None, rol: RolEnum | None = None,
                      state: UserStateEnum | None = None, q: str | None = None,
                      limit: int | None = None, offset: int = 0) -> tuple[list[User], int]:
-        return self.user_repository.search(gym_filter(current_user, gym_id), rol, state, q, limit, offset)
+        roles = None
+        if is_platform_admin(current_user):
+            # El admin no ve socios ni profesores: solo las cuentas de los gimnasios.
+            if rol is not None and rol not in ADMIN_VISIBLE_ROLES:
+                return [], 0
+            roles = ADMIN_VISIBLE_ROLES
+        return self.user_repository.search(gym_filter(current_user, gym_id), rol, state, q, limit, offset, roles)
 
     # --- Altas ---
 
@@ -63,6 +70,14 @@ class UserService:
         elif user.rol not in GYM_MANAGED_ROLES:
             raise HTTPException(status_code=403, detail="Solo podés gestionar profesores y clientes de tu gimnasio")
         return user
+
+    def reset_password(self, current_user: User, user_id: int, data: UserPasswordReset) -> User:
+        """Cambia la clave de alguien que la olvidó: mismas reglas que editar (admin → dueños, dueño → su gente)."""
+        if user_id == current_user.id:
+            raise HTTPException(status_code=400, detail="Tu propia clave se cambia desde Mi cuenta")
+        user = self.get_manageable_user(current_user, user_id)
+        user.hashed_password = hash_password(data.new_password)
+        return self.user_repository.update(user)
 
     def update_user_rol(self, current_user: User, user_id: int, rol_update: UserRolUpdate) -> User:
         if user_id == current_user.id:

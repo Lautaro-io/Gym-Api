@@ -28,7 +28,8 @@ class UserRepository:
         return self.search(gym_id)[0]
 
     def search(self, gym_id: int | None = None, rol: RolEnum | None = None, state: UserStateEnum | None = None,
-               q: str | None = None, limit: int | None = None, offset: int = 0) -> tuple[list[User], int]:
+               q: str | None = None, limit: int | None = None, offset: int = 0,
+               roles: tuple[RolEnum, ...] | None = None) -> tuple[list[User], int]:
         """Usuarios filtrados, más nuevos primero. Devuelve (página, total sin paginar)."""
         query = self.db.query(User)
         if gym_id is not None:
@@ -37,6 +38,8 @@ class UserRepository:
             query = query.filter(User.rol == rol)
         if state is not None:
             query = query.filter(User.state == state)
+        if roles is not None:
+            query = query.filter(User.rol.in_(roles))
         if q:
             like = f"%{q.strip()}%"
             query = query.filter(or_(User.name.ilike(like), User.lastname.ilike(like),

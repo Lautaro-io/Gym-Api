@@ -1,9 +1,10 @@
 from datetime import datetime
+from decimal import Decimal
 from typing import Optional
 
 from pydantic import BaseModel, ConfigDict, Field, computed_field
 
-from models.enums import PlanStatusEnum
+from models.enums import MetodoPagoEnum, PlanStatusEnum
 from schemas.user_schema import TokenResponse, UserCreate
 from services.subscription import allows_access, days_left
 
@@ -85,3 +86,35 @@ class TrialSignupRequest(BaseModel):
 class TrialSignupResponse(TokenResponse):
     """Tokens de la sesión del nuevo gym_owner (login automático) + el gimnasio creado."""
     gym: GymResponse
+
+
+# --- Cobros de la plataforma a los gimnasios (admin) ---
+
+class GymPaymentCreate(BaseModel):
+    amount: Decimal = Field(..., gt=0)
+    currency: str = Field("USD", min_length=3, max_length=3)
+    payment_method: MetodoPagoEnum
+    # Hasta cuándo cubre; sin valor: un mes desde el último vencimiento (o desde hoy)
+    paid_until: Optional[datetime] = None
+
+
+class GymPaymentResponse(BaseModel):
+    id: int
+    gym_id: int
+    amount: Decimal
+    currency: str
+    payment_method: MetodoPagoEnum
+    payment_date: datetime
+    paid_until: datetime
+
+    model_config = ConfigDict(from_attributes=True)
+
+
+class GymStatsResponse(BaseModel):
+    """Solo cantidades: el admin no ve los datos personales de socios ni profesores."""
+    gym_id: int
+    members: int
+    active_members: int
+    pending_members: int
+    professors: int
+    paid_until: Optional[datetime] = None

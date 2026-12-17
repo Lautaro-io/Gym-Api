@@ -18,7 +18,7 @@ from schemas.routine_schema import (
     RoutineUpdate,
 )
 from security.jwt_service import get_current_user
-from security.permissions import require_profesor, require_staff
+from security.permissions import require_profesor
 from services.routine_service import RoutineService
 from services.routine_template_service import RoutineTemplateService
 
@@ -38,7 +38,7 @@ def create_routine(
 @router.get("", response_model=list[RoutineResponse])
 def get_routines(
     gym_id: int | None = None,
-    current_user: User = Depends(require_staff),
+    current_user: User = Depends(require_profesor),
     db: Session = Depends(get_db),
 ) -> list[RoutineResponse]:
     routine_service = RoutineService(RoutineRepository(db), UserRepository(db), SportProfileRepository(db))

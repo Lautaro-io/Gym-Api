@@ -27,7 +27,7 @@ def test_users_pagina_con_total(client, auth_admin):
     res = client.get("/users?limit=2&offset=0", headers=auth_admin)
     assert res.status_code == 200
     assert len(res.json()) == 2
-    assert res.headers["X-Total-Count"] == "6"
+    assert res.headers["X-Total-Count"] == "3"  # el admin solo ve dueños y admins
     segunda = client.get("/users?limit=2&offset=2", headers=auth_admin).json()
     assert {u["id"] for u in segunda}.isdisjoint({u["id"] for u in res.json()})
 

@@ -42,6 +42,11 @@ class UserRolUpdate(BaseModel):
     rol: RolEnum
 
 
+class UserPasswordReset(BaseModel):
+    """Clave nueva que pone el admin (a un dueño) o el dueño (a un socio o profesor)."""
+    new_password: str = Field(..., min_length=8, max_length=128)
+
+
 class UserPasswordUpdate(BaseModel):
     old_password: str = Field(..., min_length=8, max_length=128)
     new_password: str = Field(..., min_length=8, max_length=128)

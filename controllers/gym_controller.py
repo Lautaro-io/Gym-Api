@@ -1,21 +1,28 @@
-from fastapi import APIRouter, Depends, Query
+import datetime
+
+from fastapi import APIRouter, Depends, Query, Response
 from sqlalchemy.orm import Session
 from starlette import status
 
 from db import get_db
 from models import User
+from repositories.gym_payment_repository import GymPaymentRepository
 from repositories.gym_repository import GymRepository
 from repositories.user_repository import UserRepository
 from schemas.gym_schema import (
     GymCreate,
     GymOwnerUpdate,
+    GymPaymentCreate,
+    GymPaymentResponse,
     GymPublicResponse,
     GymResponse,
     GymUpdate,
     SlugAvailabilityResponse,
+    GymStatsResponse,
 )
 from schemas.user_schema import UserCreate, UserResponse
 from security.permissions import require_admin, require_gym_owner, require_gym_owner_allow_unpaid
+from services.gym_payment_service import GymPaymentService
 from services.gym_service import GymService
 
 router = APIRouter(prefix="/gyms", tags=["Gyms"])
@@ -54,6 +61,40 @@ def update_my_gym(data: GymOwnerUpdate, current_user: User = Depends(require_gym
 
 
 # --- Administración de la plataforma (solo admin) ---
+
+def _payments(db: Session) -> GymPaymentService:
+    return GymPaymentService(GymPaymentRepository(db), GymRepository(db))
+
+
+@router.get("/stats", response_model=list[GymStatsResponse])
+def gym_stats(current_user: User = Depends(require_admin), db: Session = Depends(get_db)):
+    """Por gimnasio: cantidad de socios y profesores y hasta cuándo pagó. Sin datos personales."""
+    return _payments(db).stats()
+
+
+@router.get("/payments", response_model=list[GymPaymentResponse])
+def list_gym_payments(response: Response, gym_id: int | None = None, desde: datetime.date | None = None,
+                      hasta: datetime.date | None = None, limit: int | None = Query(None, ge=1, le=500),
+                      offset: int = Query(0, ge=0), current_user: User = Depends(require_admin),
+                      db: Session = Depends(get_db)):
+    """Cobros de la plataforma (suscripciones), más nuevos primero. Filtros como /payment + X-Total-Count."""
+    payments, total = _payments(db).search(gym_id, desde, hasta, limit, offset)
+    response.headers["X-Total-Count"] = str(total)
+    return payments
+
+
+@router.delete("/payments/{payment_id}", status_code=status.HTTP_204_NO_CONTENT)
+def delete_gym_payment(payment_id: int, current_user: User = Depends(require_admin),
+                       db: Session = Depends(get_db)) -> None:
+    _payments(db).delete_payment(payment_id)
+
+
+@router.post("/{id}/payments", response_model=GymPaymentResponse, status_code=status.HTTP_201_CREATED)
+def register_gym_payment(id: int, data: GymPaymentCreate, current_user: User = Depends(require_admin),
+                         db: Session = Depends(get_db)):
+    """Registra el pago de la suscripción: cubre un mes más y deja el gimnasio activo."""
+    return _payments(db).register_payment(id, data)
+
 
 @router.post("", response_model=GymResponse, status_code=status.HTTP_201_CREATED)
 def create_gym(data: GymCreate, current_user: User = Depends(require_admin),

@@ -8,7 +8,7 @@ from repositories.sport_profile_repository import SportProfileRepository
 from repositories.user_repository import UserRepository
 from schemas.sport_profile_schema import SportProfileCreate, SportProfileResponse, SportProfileUpdate
 from security.jwt_service import get_current_user
-from security.permissions import require_gym_owner, require_staff
+from security.permissions import require_gym_owner, require_profesor
 from services.sport_profile_service import SportProfileService
 
 router = APIRouter(prefix="/sport-profiles", tags=["Sport Profiles"])
@@ -25,7 +25,7 @@ def create_sport_profile(sport_data: SportProfileCreate, current_user: User = De
 
 
 @router.get("", response_model=list[SportProfileResponse])
-def get_sport_profiles(gym_id: int | None = None, current_user: User = Depends(require_staff),
+def get_sport_profiles(gym_id: int | None = None, current_user: User = Depends(require_profesor),
                        db: Session = Depends(get_db)) -> list[SportProfileResponse]:
     return _service(db).get_all_sport_profiles(current_user, gym_id)
 
@@ -37,7 +37,7 @@ def get_my_sport_profiles(current_user: User = Depends(get_current_user),
 
 
 @router.get("/{id}", response_model=SportProfileResponse)
-def get_sport_profile(id: int, current_user: User = Depends(require_staff),
+def get_sport_profile(id: int, current_user: User = Depends(require_profesor),
                       db: Session = Depends(get_db)) -> SportProfileResponse:
     return _service(db).get_sport_profile(id, current_user)
 

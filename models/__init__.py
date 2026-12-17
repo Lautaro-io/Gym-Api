@@ -1,5 +1,6 @@
 from models.exercise import Exercise
 from models.gym import Gym
+from models.gym_payment import GymPayment
 from models.payment import Payment
 from models.routine import Routine
 from models.routine_exercise import RoutineExercise

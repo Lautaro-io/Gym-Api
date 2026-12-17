@@ -10,6 +10,9 @@ from models import User
 from models.enums import RolEnum
 
 STAFF_ROLES = (RolEnum.PROFESOR, RolEnum.GYM_OWNER, RolEnum.ADMIN)
+# Lo que el admin de plataforma puede ver de las personas: solo las cuentas de los gimnasios.
+# Socios y profesores (y sus pagos, rutinas y perfiles) son datos de cada gimnasio.
+ADMIN_VISIBLE_ROLES = (RolEnum.ADMIN, RolEnum.GYM_OWNER)
 
 
 def is_platform_admin(user: User) -> bool:
@@ -30,7 +33,7 @@ def same_gym(current_user: User, target_user: User | None) -> bool:
     if target_user is None:
         return False
     if is_platform_admin(current_user):
-        return True
+        return target_user.rol in ADMIN_VISIBLE_ROLES
     return target_user.gym_id is not None and target_user.gym_id == current_user.gym_id
 
 
