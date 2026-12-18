@@ -119,9 +119,9 @@ Borrados en cascada: `user` → `sport_profile`/`routine`/`payment`, y `routine`
 - **Autorización**: dependencias de FastAPI, no middleware. `require_admin` exige rol admin; `require_profesor` acepta profesor **y** admin.
 - **Ownership**: las rutas `/me` usan `current_user.id` y nunca un `user_id` del body. Las lecturas por id de rutinas validan dueño o rol profesor/admin (403).
 - **Pagos**: alta, listado, detalle, estado de cualquier socio y baja (`DELETE /payment/{id}`) son admin-only. El socio solo ve lo suyo en `/payment/me`.
-- **CORS**: abierto a todos los orígenes (config de desarrollo, no de producción).
-
-Problemas conocidos: no hay rate limiting ni revocación de refresh tokens (un refresh robado sirve hasta que vence, salvo que el usuario se dé de baja o el gimnasio se suspenda).
+- **CORS**: solo los orígenes de `ALLOWED_ORIGINS` (sin definir: localhost:5173). `"*"` hace fallar el arranque.
+- **Límite de intentos** (`security/rate_limit.py`, en memoria, una sola instancia): login 10/min por IP y 10 cada 15 min por email; registro 10/h, prueba gratis 5/h, olvidé mi clave 5/h por IP y 3/h por email, reset 10 cada 15 min, refresh 30/min. Responde 429 con `Retry-After`.
+- **Sesiones atadas a la clave**: access y refresh llevan `pwh` (huella del hash). Cambiar o restablecer la clave invalida todos los tokens anteriores; `PATCH /auth/password` devuelve un par nuevo para la sesión actual. Los tokens viejos sin `pwh` se aceptan hasta que vencen.
 
 ## 8. Esquema y migraciones
 
@@ -158,9 +158,8 @@ GymApi/
 
 | Variable | Uso |
 |---|---|
-| `DATABASE_URL` | conexión SQLAlchemy a SQL Server. Sin ella, `db.py` falla. |
+| `DATABASE_URL` | conexión SQLAlchemy a PostgreSQL. Sin ella, `db.py` falla. |
 | `SECRET_KEY` | firma del JWT. Sin ella, `jwt_service.py` falla. |
-| `ALGORITHM` | HS256 por defecto. |
 | `ACCESS_TOKEN_EXPIRE_MINUTES` | vida del token (30 por defecto). |
 
 Comandos:

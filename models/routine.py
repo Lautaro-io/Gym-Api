@@ -8,7 +8,7 @@ class Routine(Base):
     __tablename__ = "routine"
 
     id = Column(Integer, primary_key=True, index=True)
-    user_id = Column(Integer, ForeignKey("user.id"), nullable=False)
+    user_id = Column(Integer, ForeignKey("user.id"), nullable=False, index=True)
     date_generated = Column(Date, nullable=False)
     state = Column(Boolean, default=True)
 

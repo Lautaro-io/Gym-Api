@@ -6,12 +6,14 @@ from db import get_db
 from repositories.gym_repository import GymRepository
 from repositories.user_repository import UserRepository
 from schemas.gym_schema import TrialSignupRequest, TrialSignupResponse
+from security.rate_limit import limit_by_ip
 from services.gym_service import GymService
 
 router = APIRouter(prefix="/signup", tags=["Signup"])
 
 
-@router.post("/trial", response_model=TrialSignupResponse, status_code=status.HTTP_201_CREATED)
+@router.post("/trial", response_model=TrialSignupResponse, status_code=status.HTTP_201_CREATED,
+             dependencies=[Depends(limit_by_ip("signup", 5, 3600))])
 def signup_trial(data: TrialSignupRequest, db: Session = Depends(get_db)) -> TrialSignupResponse:
     """Prueba gratis de 30 días (público).
 

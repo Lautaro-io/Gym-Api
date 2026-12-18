@@ -64,6 +64,13 @@ def _auth_headers(user_id: int) -> dict[str, str]:
 
 
 @pytest.fixture(autouse=True)
+def reset_rate_limits():
+    """Cada test arranca sin intentos acumulados (el limitador vive en memoria)."""
+    from security.rate_limit import limiter
+    limiter.reset()
+
+
+@pytest.fixture(autouse=True)
 def setup_database():
     """Reinicia las tablas antes de cada test y carga datos iniciales."""
     db_module.Base.metadata.drop_all(bind=TEST_ENGINE)

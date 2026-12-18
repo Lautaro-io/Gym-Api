@@ -83,7 +83,7 @@ class GymService:
                   plan_status=PlanStatusEnum.TRIAL, trial_ends_at=new_trial_end())
         owner = build_user(data.owner, RolEnum.GYM_OWNER, UserStateEnum.ACTIVO, gym_id=None)
         gym = self.gym_repository.create_with_owner(gym, owner)
-        return {**create_token_pair(owner.id), "gym": gym}
+        return {**create_token_pair(owner.id, owner.hashed_password), "gym": gym}
 
     def _ensure_slug_free(self, slug: str) -> None:
         if self.gym_repository.get_by_slug(slug):

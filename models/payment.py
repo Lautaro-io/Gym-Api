@@ -12,7 +12,7 @@ class Payment(Base):
     __tablename__ = "payment"
 
     id = Column(Integer, primary_key=True, index=True)
-    user_id = Column(Integer, ForeignKey("user.id"), nullable=False)
+    user_id = Column(Integer, ForeignKey("user.id"), nullable=False, index=True)
 
     amount = Column(Numeric(10, 2), nullable=False)
     payment_method = Column(Enum(MetodoPagoEnum, native_enum=False, length=20), nullable=False)

@@ -20,7 +20,8 @@ SECRET_KEY = os.getenv("SECRET_KEY")
 if not SECRET_KEY:
     raise ValueError("No SECRET_KEY set in environment")
 
-ALGORITHM = os.getenv("ALGORITHM", "HS256")
+# Fijo en el código: que el algoritmo salga del entorno abre la puerta a "none" o a uno débil.
+ALGORITHM = "HS256"
 # Access token corto (se manda en cada request) + refresh token largo (solo sirve
 # para pedir un access nuevo en POST /auth/refresh). Así la sesión no se corta a
 # los 30 minutos y un access robado vence rápido.
@@ -53,8 +54,11 @@ def create_refresh_token(data: dict, remember: bool = False) -> str:
     return _encode({**data, "rem": remember}, REFRESH_TOKEN_TYPE, timedelta(days=days))
 
 
-def create_token_pair(user_id: int, remember: bool = False) -> dict:
+def create_token_pair(user_id: int, hashed_password: str | None = None, remember: bool = False) -> dict:
+    """`hashed_password` agrega la huella de la clave (`pwh`): al cambiarla, estos tokens dejan de servir."""
     data = {"sub": str(user_id)}
+    if hashed_password:
+        data["pwh"] = password_fingerprint(hashed_password)
     return {
         "access_token": create_access_token(data),
         "refresh_token": create_refresh_token(data, remember),
@@ -85,16 +89,13 @@ def decode_reset_token(token: str) -> tuple[int, str]:
         raise invalid
 
 
-def refresh_remembers(token: str) -> bool:
-    """Si el refresh (ya validado con decode_token) se emitió con "Recordarme"."""
-    try:
-        return bool(jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM]).get("rem", False))
-    except jwt.PyJWTError:
-        return False
-
-
 def decode_token(token: str, expected_type: str) -> int:
     """Valida firma, vencimiento y tipo del token; devuelve el id del usuario."""
+    return decode_token_payload(token, expected_type)[0]
+
+
+def decode_token_payload(token: str, expected_type: str) -> tuple[int, dict]:
+    """Como decode_token, pero devuelve también el payload (para chequear la huella `pwh`)."""
     try:
         payload = jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM])
     except jwt.ExpiredSignatureError:
@@ -109,7 +110,7 @@ def decode_token(token: str, expected_type: str) -> int:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Tipo de token inválido",
                             headers={"WWW-Authenticate": "Bearer"})
     try:
-        return int(payload.get("sub"))
+        return int(payload.get("sub")), payload
     except (TypeError, ValueError):
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Token inválido",
                             headers={"WWW-Authenticate": "Bearer"})
@@ -135,12 +136,25 @@ def ensure_can_access(user, allow_unpaid: bool = False) -> None:
         raise HTTPException(status_code=status.HTTP_402_PAYMENT_REQUIRED, detail=subscription_block_detail(gym))
 
 
+def ensure_password_unchanged(user, payload: dict) -> None:
+    """401 si el token se emitió antes del último cambio de clave (la huella `pwh` ya no coincide).
+
+    Los tokens sin `pwh` (emitidos antes de este chequeo) se aceptan hasta que vencen solos.
+    """
+    pwh = payload.get("pwh")
+    if pwh is not None and pwh != password_fingerprint(user.hashed_password):
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED,
+                            detail="La sesión se cerró porque cambió la contraseña",
+                            headers={"WWW-Authenticate": "Bearer"})
+
+
 def _load_user(token: str, db: Session):
-    user_id = decode_token(token, ACCESS_TOKEN_TYPE)
+    user_id, payload = decode_token_payload(token, ACCESS_TOKEN_TYPE)
     user = UserRepository(db).get_by_id(user_id)
     if user is None:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Usuario no encontrado",
                             headers={"WWW-Authenticate": "Bearer"})
+    ensure_password_unchanged(user, payload)
     return user
 
 

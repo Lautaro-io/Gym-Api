@@ -79,7 +79,6 @@ Contenido esperado de `.env`:
 ```env
 DATABASE_URL="postgresql+psycopg://postgres:<clave>@localhost:5432/gym_api"
 SECRET_KEY="cambia-esta-clave-por-una-segura"
-ALGORITHM="HS256"
 ACCESS_TOKEN_EXPIRE_MINUTES=30
 REFRESH_TOKEN_EXPIRE_DAYS=7
 ```
@@ -476,11 +475,13 @@ La API corre en Docker (`Dockerfile`) y `render.yaml` describe el servicio.
 1. **Base (Neon, gratis y sin tarjeta):** en neon.tech, *Sign up* con GitHub → *New project* (PostgreSQL 17,
    región AWS São Paulo o la más cercana). En *Connection details* copiar la cadena y cambiarle el prefijo
    `postgresql://` por `postgresql+psycopg://`:
-   `postgresql+psycopg://<usuario>:<clave>@<host>.neon.tech/neondb?sslmode=require`
+   `postgresql+psycopg://<usuario>:<clave>@<host>-pooler.<región>.aws.neon.tech/neondb?sslmode=require`
+   Usar el host **`-pooler`** (Connection pooling activado en Neon): `db.py` le desactiva los prepared statements a
+   psycopg y fuerza `sslmode=require` si falta.
    La base gratis se suspende sin uso y se despierta sola en el primer request (tarda un segundo).
 2. **Render:** New → Blueprint → este repo. Cargar `DATABASE_URL`, `ALLOWED_ORIGINS` y `FRONTEND_URL` (la URL de
-   Netlify) y, para los mails, `SMTP_*` y `MAIL_FROM`. `SECRET_KEY` la genera Render. Cada deploy corre
-   `alembic upgrade head` antes de levantar la API.
+   Netlify; sin `ALLOWED_ORIGINS` solo se aceptan orígenes de localhost y `"*"` hace fallar el arranque) y, para los mails, `SMTP_*` y `MAIL_FROM`. `SECRET_KEY` la genera Render. Cada deploy corre
+   `alembic upgrade head` antes de levantar la API. El health check de Render es `GET /health` (no toca la base).
 3. **Datos iniciales:** desde tu máquina, con `DATABASE_URL` apuntando a Neon (y `alembic upgrade head` hecho): `python seed_admin.py` (admin) y
    `python seed_exercises.py` + `python seed_exercise_muscles.py` (catálogo). No correr los seeds de demo en producción.
 4. **Mails:** Resend (gratis hasta 3.000 por mes) con un dominio verificado: `RESEND_API_KEY=re_...` y

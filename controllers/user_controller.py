@@ -10,7 +10,7 @@ from repositories.user_repository import UserRepository
 from schemas.user_schema import UserPasswordReset, UserResponse, UserRolUpdate, UserStaffCreate, UserUpdate
 from security.jwt_service import get_current_user, get_current_user_allow_unpaid
 from security.permissions import require_gym_owner, require_gym_owner_or_admin, require_staff
-from services.spreadsheet import template_xlsx
+from services.spreadsheet import MAX_BYTES, template_xlsx
 from services.user_import_service import UserImportService
 from services.user_service import UserService
 
@@ -52,7 +52,8 @@ async def import_members(file: UploadFile = File(...), current_user: User = Depe
     monto y vencimiento se registra el pago). Quedan habilitados, con contraseña inicial "Gym" + DNI.
     Las filas con errores o datos repetidos se saltean y vuelven en `skipped`.
     """
-    content = await file.read()
+    # Un byte más que el máximo: alcanza para que read_rows responda 413 sin cargar un archivo enorme.
+    content = await file.read(MAX_BYTES + 1)
     service = UserImportService(UserRepository(db), PaymentRepository(db))
     return service.import_members(current_user, file.filename or "", content)
 

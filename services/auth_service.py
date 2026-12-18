@@ -7,16 +7,16 @@ from models import User
 from models.enums import RolEnum, UserStateEnum
 from repositories.gym_repository import GymRepository
 from repositories.user_repository import UserRepository
-from schemas.user_schema import UserCreate, UserRegister
+from schemas.user_schema import UserCreate, UserRegister, UserResponse
 from security.jwt_service import (
     REFRESH_TOKEN_TYPE,
     create_reset_token,
     create_token_pair,
     decode_reset_token,
-    decode_token,
+    decode_token_payload,
     ensure_can_access,
+    ensure_password_unchanged,
     password_fingerprint,
-    refresh_remembers,
 )
 from services.password_service import hash_password, verify_password
 
@@ -63,7 +63,8 @@ class AuthService:
         user = build_user(data, RolEnum.CLIENTE, UserStateEnum.PENDIENTE_HABILITACION, gym.id)
         return self.user_repository.create(user)
 
-    def update_password(self, user_id: int, old_password: str, new_password: str) -> User:
+    def update_password(self, user_id: int, old_password: str, new_password: str, remember: bool = False) -> dict:
+        """Cambia la clave propia. Cierra las demás sesiones y devuelve el usuario + un par de tokens nuevo."""
         user = self.user_repository.get_by_id(user_id)
         if not user:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Usuario no encontrado")
@@ -72,7 +73,8 @@ class AuthService:
 
         user.hashed_password = hash_password(new_password)
         self.user_repository.update(user)
-        return user
+        return {**UserResponse.model_validate(user).model_dump(),
+                **create_token_pair(user.id, user.hashed_password, remember=remember)}
 
     # --- Olvidé mi contraseña ---
 
@@ -107,14 +109,15 @@ class AuthService:
             )
         # El gym_owner puede entrar con la suscripción vencida (para ver la pantalla de pago).
         ensure_can_access(user, allow_unpaid=user.rol == RolEnum.GYM_OWNER)
-        return create_token_pair(user.id, remember=remember)
+        return create_token_pair(user.id, user.hashed_password, remember=remember)
 
     def refresh(self, refresh_token: str) -> dict:
         """Canjea un refresh token válido por un par nuevo (access + refresh)."""
-        user_id = decode_token(refresh_token, REFRESH_TOKEN_TYPE)
+        user_id, payload = decode_token_payload(refresh_token, REFRESH_TOKEN_TYPE)
         user = self.user_repository.get_by_id(user_id)
         if not user:
             raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Usuario no encontrado",
                                 headers={"WWW-Authenticate": "Bearer"})
+        ensure_password_unchanged(user, payload)
         ensure_can_access(user, allow_unpaid=user.rol == RolEnum.GYM_OWNER)
-        return create_token_pair(user.id, remember=refresh_remembers(refresh_token))
+        return create_token_pair(user.id, user.hashed_password, remember=bool(payload.get("rem", False)))
