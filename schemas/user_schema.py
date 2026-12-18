@@ -50,6 +50,8 @@ class UserPasswordReset(BaseModel):
 class UserPasswordUpdate(BaseModel):
     old_password: str = Field(..., min_length=8, max_length=128)
     new_password: str = Field(..., min_length=8, max_length=128)
+    # "Recordarme" de la sesión actual: define cuánto dura el refresh nuevo que se devuelve.
+    remember: bool = False
 
 class UserUpdate(BaseModel):
     email: Optional[EmailStr] = None
@@ -64,6 +66,10 @@ class TokenResponse(BaseModel):
     refresh_token: str
     token_type: str = "bearer"
     expires_in: int
+
+
+class PasswordChangeResponse(UserResponse, TokenResponse):
+    """El usuario y un par de tokens nuevo: cambiar la clave cierra las sesiones anteriores."""
 
 
 class RefreshRequest(BaseModel):

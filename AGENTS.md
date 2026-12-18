@@ -32,6 +32,9 @@ Backend FastAPI para un gimnasio: ORM SQLAlchemy 2 sobre PostgreSQL, schemas Pyd
 - Roles: `admin` = plataforma (`gym_id` NULL), `gym_owner` = cuenta de cada gimnasio, `profesor`, `cliente` (todos con `gym_id`). Tabla `gym` (`slug` único, `active`).
 - `POST /auth/login` recibe form data OAuth2 (`username=<email>`, `password=...`) y devuelve `access_token` + `refresh_token` (+ `expires_in`). Email inexistente o clave mala → **401** igual. `POST /auth/refresh` con `{"refresh_token"}` devuelve un par nuevo; el claim `type` impide usar uno por otro.
 - `get_current_user` (`security/jwt_service.py`) además bloquea con 403 a usuarios `INACTIVO` y a gimnasios con `active=False`.
+- Access y refresh llevan `pwh` (huella del hash de la clave): cambiar o restablecer la clave invalida los tokens anteriores. `PATCH /auth/password` devuelve el usuario + un par nuevo. El algoritmo es HS256 fijo en el código.
+- Límite de intentos en memoria (`security/rate_limit.py`) en login, registro, refresh, forgot/reset y `/signup/trial` → 429. `conftest` lo resetea antes de cada test.
+- CORS: `ALLOWED_ORIGINS` (sin definir = localhost:5173; `"*"` hace fallar el arranque). Health check de Render: `GET /health`.
 - Registro: `POST /auth/register` exige `gym_slug`; crea `cliente` + `PENDIENTE_HABILITACION` en ese gimnasio. `POST /users` (gym_owner) da de alta profesor/cliente en su gimnasio.
 - Guards en `security/permissions.py` (solo miran el rol): `require_admin`, `require_gym_owner`, `require_gym_owner_or_admin`, `require_profesor` (profesor + gym_owner), `require_staff` (profesor + gym_owner + admin).
 - Alcance por gimnasio en `services/scope.py`: `gym_filter` para listados (admin sin filtro o `?gym_id=`), `ensure_same_gym` → **404** si el recurso es de otro gimnasio, `ensure_owner_or_staff` para rutinas. Los services reciben `current_user`; el `gym_id` nunca sale del body.

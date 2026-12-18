@@ -8,7 +8,7 @@ class RoutineExercise(Base):
     __tablename__ = "routine_exercise"
 
     id = Column(Integer, primary_key=True, index=True)
-    routine_id = Column(Integer, ForeignKey("routine.id"), nullable=False)
+    routine_id = Column(Integer, ForeignKey("routine.id"), nullable=False, index=True)
     exercise_id = Column(Integer, ForeignKey("exercise.id"), nullable=False)
     day = Column(String(10), nullable=False)
     sets = Column(Integer, nullable=False)

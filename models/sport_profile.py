@@ -8,7 +8,7 @@ class SportProfile(Base):
     __tablename__ = "sport_profile"
 
     id = Column(Integer, primary_key=True, index=True)
-    user_id = Column(Integer, ForeignKey("user.id"), nullable=False)
+    user_id = Column(Integer, ForeignKey("user.id"), nullable=False, index=True)
 
     goal = Column(String(100), nullable=False)
     level = Column(String(50), nullable=False)

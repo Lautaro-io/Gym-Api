@@ -36,10 +36,16 @@ app.include_router(routine_exercise_controller.router)
 MEDIA_ROOT.mkdir(parents=True, exist_ok=True)
 app.mount("/media", StaticFiles(directory=MEDIA_ROOT), name="media")
 
+# ALLOWED_ORIGINS="https://gymsystem.netlify.app,https://otro.dominio" en producción.
+# Sin definir solo se aceptan los orígenes del front en desarrollo; "*" no se acepta nunca.
+DEV_ORIGINS = "http://localhost:5173,http://127.0.0.1:5173"
+ALLOWED_ORIGINS = [o.strip() for o in os.getenv("ALLOWED_ORIGINS", DEV_ORIGINS).split(",") if o.strip()]
+if "*" in ALLOWED_ORIGINS:
+    raise ValueError('ALLOWED_ORIGINS no puede ser "*": poné la URL del front (p. ej. https://<sitio>.netlify.app)')
+
 app.add_middleware(
     CORSMiddleware,
-    # ALLOWED_ORIGINS="https://gymsystem.netlify.app,https://otro.dominio" en producción; sin definir: cualquiera
-    allow_origins=[o.strip() for o in os.getenv("ALLOWED_ORIGINS", "*").split(",") if o.strip()],
+    allow_origins=ALLOWED_ORIGINS,
     allow_credentials=False,
     allow_methods=["*"],
     allow_headers=["*"],
@@ -50,3 +56,9 @@ app.add_middleware(
 @app.get("/")
 def root():
     return {"message": "Api funcionando"}
+
+
+@app.get("/health", include_in_schema=False)
+def health():
+    """Health check de Render: no toca la base, así no mantiene despierto a Neon."""
+    return {"status": "ok"}
